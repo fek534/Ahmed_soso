@@ -1,0 +1,33 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "presence": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "!newData.exists() || (newData.hasChildren(['x', 'y', 'z', 'yaw', 'displayName', 'lastSeen']) && newData.child('x').isNumber() && newData.child('y').isNumber() && newData.child('z').isNumber() && newData.child('yaw').isNumber() && newData.child('lastSeen').isNumber() && newData.child('displayName').isString() && newData.child('displayName').val().length >= 1 && newData.child('displayName').val().length <= 32)"
+      }
+    },
+
+    "chat": {
+      "$year": {
+        ".read": "auth != null",
+        ".indexOn": ["createdAt"],
+        "$msgId": {
+          ".write": "auth != null && !data.exists() && newData.exists() && newData.child('uid').val() === auth.uid",
+          ".validate": "newData.hasChildren(['uid', 'senderName', 'text', 'kind', 'createdAt']) && newData.child('uid').isString() && newData.child('uid').val() === auth.uid && newData.child('senderName').isString() && newData.child('senderName').val().length >= 1 && newData.child('senderName').val().length <= 30 && newData.child('text').isString() && newData.child('text').val().length >= 1 && newData.child('text').val().length <= 160 && (newData.child('kind').val() === 'text' || newData.child('kind').val() === 'emoji') && newData.child('createdAt').isNumber()"
+        }
+      }
+    },
+
+    "ludo": {
+      "$matchId": {
+        ".read": "auth != null",
+        ".write": "auth != null",
+        ".validate": "newData.hasChildren(['matchId', 'status', 'turnIdx', 'phase', 'diceValue', 'seats']) && newData.child('matchId').isString() && (newData.child('status').val() === 'playing' || newData.child('status').val() === 'finished') && newData.child('turnIdx').isNumber() && newData.child('turnIdx').val() >= 0 && newData.child('turnIdx').val() <= 3 && (newData.child('phase').val() === 'roll' || newData.child('phase').val() === 'rolling' || newData.child('phase').val() === 'move') && newData.child('diceValue').isNumber() && newData.child('diceValue').val() >= 1 && newData.child('diceValue').val() <= 6 && (!newData.child('lastEventText').exists() || (newData.child('lastEventText').isString() && newData.child('lastEventText').val().length <= 160))"
+      }
+    }
+  }
+}
