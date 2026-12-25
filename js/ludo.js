@@ -20,6 +20,15 @@ const MOCK_LUDO_CHANNEL = 'asmaa_world_ludo_v1';
 const MOCK_LUDO_STORAGE_KEY = 'asmaa_world_ludo_match_v1';
 const DEFAULT_MATCH_ID = 'royal_hall_2027';
 
+// ثوابت التوقيت الصارمة لمدير الأدوار (Turn Manager)
+const DICE_ANIM_MS = 820;            // يتطابق مع حركة دوران النرد ثلاثي الأبعاد (0.78s)
+const PAWN_MOVE_ANIM_MS = 320;       // يتطابق مع حركة انزلاق القطعة (240ms)
+const TURN_DELAY_MS = 1000;          // تأخير 1 ثانية بعد الحركة أو انعدام الحركات قبل الدور التالي
+const BOT_ROLL_DELAY_MS = 1000;      // تأخير 1 ثانية قبل رمي البوت للنرد
+const BOT_MOVE_DELAY_MS = 1000;      // تأخير 1 ثانية قبل تحريك البوت للقطعة
+const AUTO_SINGLE_MOVE_MS = 900;     // تأخير قصير عند وجود حركة وحيدة للاعب البشري
+const FALLBACK_DRIVER_GRACE_MS = 1500; // مهلة أمان إذا أغلق المضيف/صاحب الدور النافذة
+
 // الألوان الأربعة الكلاسيكية الملكية بترتيب عقارب الساعة
 export const LUDO_COLORS = Object.freeze([
   {
@@ -158,11 +167,65 @@ function createEmptyMatchState(hostUser, hostProfile, threeSixRule = true) {
     diceValue: 1,
     lastRollSeq: 0,
     lastRollSeat: 0,
+    turnSeq: 0,
+    pendingAction: 'none', // 'none' | 'finish_roll' | 'no_moves_pass' | 'three_six_pass' | 'post_move_advance'
+    pendingExtraTurn: false,
+    pendingReason: '',
+    lastActorUid: hostUser.uid,
     consecutiveSixes: 0,
     threeSixRule: Boolean(threeSixRule),
     winners: [], // seat colorIdx in winning order
     lastEventText: 'بدأت الجولة — دور اللاعب الأحمر لرمي النرد',
     updatedAt: Date.now(),
+    seats,
+  };
+}
+
+function normalizeMatchState(raw) {
+  if (!raw || !Array.isArray(raw.seats)) return null;
+  const seats = raw.seats.map((s, idx) => ({
+    ...s,
+    colorIdx: typeof s?.colorIdx === 'number' ? s.colorIdx : idx,
+    colorId: s?.colorId || LUDO_COLORS[idx]?.id || 'red',
+    isBot: Boolean(s?.isBot),
+    pawns: Array.isArray(s?.pawns) && s.pawns.length === 4 ? s.pawns.map((p) => Number(p) || 0) : [0, 0, 0, 0],
+    finishedCount: Array.isArray(s?.pawns)
+      ? s.pawns.filter((p) => Number(p) === 57).length
+      : Number(s?.finishedCount || 0),
+  }));
+
+  const turnIdx = Math.max(0, Math.min(3, Number(raw.turnIdx) || 0));
+  const diceValue = Math.max(1, Math.min(6, Number(raw.diceValue) || 1));
+  const phase =
+    raw.phase === 'rolling' || raw.phase === 'move' || raw.phase === 'roll'
+      ? raw.phase
+      : 'roll';
+  const pendingAction =
+    raw.pendingAction === 'finish_roll' ||
+    raw.pendingAction === 'no_moves_pass' ||
+    raw.pendingAction === 'three_six_pass' ||
+    raw.pendingAction === 'post_move_advance'
+      ? raw.pendingAction
+      : 'none';
+
+  return {
+    ...raw,
+    matchId: raw.matchId || DEFAULT_MATCH_ID,
+    status: raw.status === 'finished' ? 'finished' : 'playing',
+    turnIdx,
+    phase,
+    diceValue,
+    lastRollSeq: Number(raw.lastRollSeq || 0),
+    lastRollSeat: Math.max(0, Math.min(3, Number(raw.lastRollSeat || 0))),
+    turnSeq: Number(raw.turnSeq || 0),
+    pendingAction,
+    pendingExtraTurn: Boolean(raw.pendingExtraTurn),
+    pendingReason: String(raw.pendingReason || '').slice(0, 120),
+    lastActorUid: String(raw.lastActorUid || ''),
+    consecutiveSixes: Number(raw.consecutiveSixes || 0),
+    threeSixRule: raw.threeSixRule !== false,
+    winners: Array.isArray(raw.winners) ? raw.winners : [],
+    lastEventText: String(raw.lastEventText || '').slice(0, 150),
     seats,
   };
 }
@@ -247,9 +310,8 @@ export function createLudoController(options = {}) {
   let channel = null;
   let rtdbRef = null;
   let rtdbHandler = null;
-  let botTimerId = 0;
-  let autoMoveTimerId = 0;
-  let passTimerId = 0;
+  let turnTimerId = 0;
+  let lastScheduledKey = '';
   let animRollSeqSeen = -1;
   let rollSpinCounts = [0, 0, 0, 0];
   let boardCellsRendered = false;
@@ -270,19 +332,16 @@ export function createLudoController(options = {}) {
   const btnVictoryReplayEl = document.getElementById('btn-ludo-victory-replay');
   const cornerPods = [0, 1, 2, 3].map((i) => document.getElementById(`ludo-seat-${i}`));
 
+  function clearTurnTimer() {
+    if (turnTimerId) {
+      clearTimeout(turnTimerId);
+      turnTimerId = 0;
+    }
+    lastScheduledKey = '';
+  }
+
   function clearTimers() {
-    if (botTimerId) {
-      clearTimeout(botTimerId);
-      botTimerId = 0;
-    }
-    if (autoMoveTimerId) {
-      clearTimeout(autoMoveTimerId);
-      autoMoveTimerId = 0;
-    }
-    if (passTimerId) {
-      clearTimeout(passTimerId);
-      passTimerId = 0;
-    }
+    clearTurnTimer();
   }
 
   function isHost() {
@@ -292,6 +351,56 @@ export function createLudoController(options = {}) {
   function getLocalSeatIdx() {
     if (!localUser || !matchState) return -1;
     return matchState.seats.findIndex((s) => !s.isBot && s.uid === localUser.uid);
+  }
+
+  function getTurnStateKey(state) {
+    if (!state) return '';
+    const seatSig = state.seats.map((s) => (s.isBot ? 'B' : s.uid)).join(',');
+    return [
+      state.status,
+      state.turnSeq || 0,
+      state.turnIdx,
+      state.phase,
+      state.pendingAction || 'none',
+      state.lastRollSeq || 0,
+      state.diceValue,
+      seatSig,
+    ].join('|');
+  }
+
+  /**
+   * تحديد مهلة القيادة التلقائية لهذا الجهاز:
+   * - صاحب الدور الفعلي (أو المضيف للبوتات) يقود فوراً بدون تأخير إضافي (0ms).
+   * - أي لاعب بشري جالس آخر يعمل كـ fallback بعد مهلة أمان قصيرة حتى لا تتجمد اللعبة أبداً
+   *   إذا أغلق المضيف أو صاحب الدور النافذة.
+   */
+  function getDriverExtraDelayMs(state) {
+    if (!localUser || !state) return -1;
+    const seat = state.seats[state.turnIdx];
+    const localSeatIdx = getLocalSeatIdx();
+    const isSeatedHuman = localSeatIdx >= 0;
+    const hostIsHumanSeated = state.seats.some((s) => !s.isBot && s.uid === state.hostUid);
+    const firstHumanSeat = state.seats.find((s) => !s.isBot);
+
+    // أثناء إنهاء الرمي أو تمرير الدور بعد حركة أو انعدام حركات
+    if (state.pendingAction && state.pendingAction !== 'none') {
+      if (state.lastActorUid && state.lastActorUid === localUser.uid) return 0;
+      if (seat && !seat.isBot && seat.uid === localUser.uid) return 0;
+      if (seat?.isBot && isHost()) return 0;
+      if (isHost() || isSeatedHuman) return FALLBACK_DRIVER_GRACE_MS;
+      return 0;
+    }
+
+    // أثناء دور البوت
+    if (seat?.isBot) {
+      if (isHost() && hostIsHumanSeated) return 0;
+      if (!hostIsHumanSeated && firstHumanSeat?.uid === localUser.uid) return 0;
+      if (isHost()) return 0;
+      if (isSeatedHuman) return FALLBACK_DRIVER_GRACE_MS;
+      return -1;
+    }
+
+    return -1;
   }
 
   // ==================== بناء شبكة اللوحة 15×15 الكلاسيكية مرة واحدة ====================
@@ -422,9 +531,9 @@ export function createLudoController(options = {}) {
       diceBtn?.addEventListener('click', () => {
         if (!matchState || matchState.status !== 'playing') return;
         const seat = matchState.seats[idx];
-        if (seat && seat.uid === localUser?.uid && matchState.turnIdx === idx && matchState.phase === 'roll') {
+        if (seat && !seat.isBot && seat.uid === localUser?.uid && matchState.turnIdx === idx && matchState.phase === 'roll') {
           performRoll(idx);
-        } else if (matchState.turnIdx === idx && seat?.isBot && isHost()) {
+        } else if (matchState.turnIdx === idx && seat?.isBot && isHost() && matchState.phase === 'roll') {
           performRoll(idx);
         }
       });
@@ -487,13 +596,25 @@ export function createLudoController(options = {}) {
 
       const subEl = pod.querySelector(`[data-sub="${idx}"]`);
       if (subEl) {
-        subEl.textContent = isTurn
-          ? matchState.phase === 'roll'
-            ? isMine
-              ? 'دورك — ارمِ النرد!'
-              : 'يرمي النرد...'
-            : 'اختر قطعة للتحريك'
-          : `وصلت: ${seat.finishedCount}/4`;
+        if (!isTurn) {
+          subEl.textContent = `وصلت: ${seat.finishedCount}/4`;
+        } else if (matchState.phase === 'roll') {
+          subEl.textContent = isMine
+            ? 'دورك — ارمِ النرد!'
+            : seat.isBot
+              ? 'دور البوت...'
+              : 'يرمي النرد...';
+        } else if (matchState.phase === 'rolling') {
+          subEl.textContent = `جارٍ رمي النرد (${matchState.diceValue})...`;
+        } else if (matchState.pendingAction === 'no_moves_pass') {
+          subEl.textContent = 'لا توجد حركة — يتخطى...';
+        } else if (matchState.pendingAction === 'three_six_pass') {
+          subEl.textContent = 'ثلاث ستات — يتخطى...';
+        } else if (matchState.pendingAction === 'post_move_advance') {
+          subEl.textContent = 'تمت الحركة — ينتقل الدور...';
+        } else {
+          subEl.textContent = isMine ? 'اختر قطعة للتحريك' : seat.isBot ? 'يتحرك البوت...' : 'يختار قطعة...';
+        }
       }
 
       const diceBox = pod.querySelector(`[data-dice-box="${idx}"]`);
@@ -501,6 +622,13 @@ export function createLudoController(options = {}) {
         const canClickRoll = isTurn && matchState.phase === 'roll' && isMine;
         diceBox.classList.toggle('can-roll', canClickRoll);
         diceBox.disabled = !canClickRoll;
+      }
+
+      const diceLabel = pod.querySelector(`[data-dice-label="${idx}"]`);
+      if (diceLabel && matchState.lastRollSeq > 0 && matchState.lastRollSeat === idx) {
+        diceLabel.textContent = `الناتج: ${matchState.diceValue}`;
+      } else if (diceLabel && matchState.lastRollSeq === 0) {
+        diceLabel.textContent = 'رمي';
       }
     });
 
@@ -522,6 +650,7 @@ export function createLudoController(options = {}) {
     const myTurnMove =
       matchState.status === 'playing' &&
       matchState.phase === 'move' &&
+      (!matchState.pendingAction || matchState.pendingAction === 'none') &&
       activeSeat &&
       !activeSeat.isBot &&
       activeSeat.uid === localUser?.uid;
@@ -634,14 +763,19 @@ export function createLudoController(options = {}) {
   // ==================== المزامنة اللحظية لغرفة اللودو (RTDB بين الأجهزة والشبكات) ====================
   function publishMatchState(nextState) {
     const fbInfo = getFirebaseInternals();
-    const localCopy = { ...nextState, updatedAt: Date.now() };
+    const safeState = {
+      ...nextState,
+      lastEventText: String(nextState.lastEventText || '').slice(0, 150),
+      pendingReason: String(nextState.pendingReason || '').slice(0, 120),
+    };
+    const localCopy = normalizeMatchState({ ...safeState, updatedAt: Date.now() });
     matchState = localCopy;
 
     if (fbInfo.mode === 'firebase') {
       if (fbInfo.rtdb && fbInfo.modules?.rtdbMod?.set) {
         const { ref, set, serverTimestamp } = fbInfo.modules.rtdbMod;
         const serverPayload = {
-          ...nextState,
+          ...safeState,
           updatedAt: serverTimestamp ? serverTimestamp() : Date.now(),
         };
         set(ref(fbInfo.rtdb, `ludo/${DEFAULT_MATCH_ID}`), serverPayload).catch((err) => {
@@ -662,11 +796,14 @@ export function createLudoController(options = {}) {
 
     const isNewRoll = matchState.lastRollSeq !== animRollSeqSeen;
     renderAll(isNewRoll);
-    scheduleBotOrAutoFlow();
+    runTurnManager(false);
   }
 
   function advanceTurn(stateCopy, extraTurn, reasonText) {
     stateCopy.phase = 'roll';
+    stateCopy.pendingAction = 'none';
+    stateCopy.pendingExtraTurn = false;
+    stateCopy.pendingReason = '';
     if (!extraTurn) {
       stateCopy.consecutiveSixes = 0;
       let tries = 0;
@@ -676,25 +813,43 @@ export function createLudoController(options = {}) {
       } while (stateCopy.seats[stateCopy.turnIdx].finishedCount === 4 && tries < 5);
     }
     const nextSeat = stateCopy.seats[stateCopy.turnIdx];
-    stateCopy.lastEventText = `${reasonText} — دور ${nextSeat.displayName} (${LUDO_COLORS[stateCopy.turnIdx].name})`;
+    const cleanReason = String(reasonText || '').trim();
+    const prefix = cleanReason ? `${cleanReason} — ` : '';
+    stateCopy.lastEventText = `${prefix}دور ${nextSeat.displayName} (${LUDO_COLORS[stateCopy.turnIdx].name})`.slice(0, 150);
   }
 
-  function performRoll(seatIdx) {
+  function commitNextTurn(expectedTurnSeq) {
     if (!matchState || matchState.status !== 'playing') return;
-    if (matchState.turnIdx !== seatIdx || matchState.phase !== 'roll') return;
-    const seat = matchState.seats[seatIdx];
-    if (!seat) return;
-    if (!seat.isBot && seat.uid !== localUser?.uid) {
-      onToast('انتظر دورك لرمي النرد!', 'warning', 2200);
+    if ((matchState.turnSeq || 0) !== expectedTurnSeq) return;
+    if (
+      matchState.pendingAction !== 'no_moves_pass' &&
+      matchState.pendingAction !== 'three_six_pass' &&
+      matchState.pendingAction !== 'post_move_advance'
+    ) {
       return;
     }
 
-    clearTimers();
-    const rolled = Math.floor(Math.random() * 6) + 1;
+    clearTurnTimer();
     const next = JSON.parse(JSON.stringify(matchState));
-    next.diceValue = rolled;
-    next.lastRollSeq = (next.lastRollSeq || 0) + 1;
-    next.lastRollSeat = seatIdx;
+    const extraTurn = Boolean(next.pendingExtraTurn);
+    const reason = next.pendingReason || '';
+    next.turnSeq = (next.turnSeq || 0) + 1;
+    next.lastActorUid = localUser?.uid || '';
+    advanceTurn(next, extraTurn, reason);
+    publishMatchState(next);
+  }
+
+  function resolveAfterDiceRoll(expectedTurnSeq) {
+    if (!matchState || matchState.status !== 'playing') return;
+    if ((matchState.turnSeq || 0) !== expectedTurnSeq) return;
+    if (matchState.phase !== 'rolling') return;
+
+    clearTurnTimer();
+    const next = JSON.parse(JSON.stringify(matchState));
+    const seatIdx = next.turnIdx;
+    const seat = next.seats[seatIdx];
+    const rolled = next.diceValue;
+    next.turnSeq = (next.turnSeq || 0) + 1;
     next.phase = 'move';
 
     // قاعدة 3 ستات متتالية اختيارية
@@ -702,7 +857,10 @@ export function createLudoController(options = {}) {
       next.consecutiveSixes = (next.consecutiveSixes || 0) + 1;
       if (next.threeSixRule && next.consecutiveSixes >= 3) {
         next.consecutiveSixes = 0;
-        advanceTurn(next, false, `${seat.displayName} رمى ثلاث ستّات متتالية — أُلغي الدور!`);
+        next.pendingAction = 'three_six_pass';
+        next.pendingExtraTurn = false;
+        next.pendingReason = `${seat.displayName} رمى ثلاث ستّات`;
+        next.lastEventText = `${seat.displayName} رمى ثلاث ستّات متتالية — أُلغي الدور!`.slice(0, 150);
         publishMatchState(next);
         return;
       }
@@ -710,30 +868,53 @@ export function createLudoController(options = {}) {
       next.consecutiveSixes = 0;
     }
 
-    const validMoves = getValidPawnMoves(next.seats[seatIdx], rolled);
+    const validMoves = getValidPawnMoves(seat, rolled);
     if (validMoves.length === 0) {
-      next.lastEventText = `${seat.displayName} رمى ${rolled} — لا توجد حركة متاحة.`;
+      next.consecutiveSixes = 0;
+      next.pendingAction = 'no_moves_pass';
+      next.pendingExtraTurn = false;
+      next.pendingReason = `${seat.displayName} لا يملك حركة`;
+      next.lastEventText = `${seat.displayName} رمى ${rolled} — لا توجد حركة متاحة، ينتقل الدور...`.slice(0, 150);
       publishMatchState(next);
-      passTimerId = window.setTimeout(() => {
-        if (!matchState || matchState.lastRollSeq !== next.lastRollSeq) return;
-        const passState = JSON.parse(JSON.stringify(matchState));
-        advanceTurn(passState, rolled === 6, `${seat.displayName} لا يملك حركة`);
-        publishMatchState(passState);
-      }, 950);
       return;
     }
 
-    next.lastEventText = `${seat.displayName} رمى ${rolled}! اختر قطعة للتحريك.`;
+    next.pendingAction = 'none';
+    next.pendingExtraTurn = false;
+    next.pendingReason = '';
+    next.lastEventText = (
+      seat.isBot
+        ? `${seat.displayName} رمى ${rolled} — يتحرك البوت...`
+        : `${seat.displayName} رمى ${rolled}! اختر قطعة للتحريك.`
+    ).slice(0, 150);
     publishMatchState(next);
+  }
 
-    // إذا كان الدور للاعب بشري وله حركة واحدة فقط، نسمح بتحريكها تلقائياً بسلاسة بعد وقفة قصيرة
-    if (!seat.isBot && seat.uid === localUser?.uid && validMoves.length === 1) {
-      autoMoveTimerId = window.setTimeout(() => {
-        if (matchState && matchState.turnIdx === seatIdx && matchState.phase === 'move') {
-          performMove(seatIdx, validMoves[0]);
-        }
-      }, 920);
+  function performRoll(seatIdx, options = {}) {
+    const isAutomatedBot = Boolean(options.isBotAuto);
+    if (!matchState || matchState.status !== 'playing') return;
+    if (matchState.turnIdx !== seatIdx || matchState.phase !== 'roll') return;
+    const seat = matchState.seats[seatIdx];
+    if (!seat) return;
+    if (!isAutomatedBot && !seat.isBot && seat.uid !== localUser?.uid) {
+      onToast('انتظر دورك لرمي النرد!', 'warning', 2200);
+      return;
     }
+
+    clearTurnTimer();
+    const rolled = Math.floor(Math.random() * 6) + 1;
+    const next = JSON.parse(JSON.stringify(matchState));
+    next.diceValue = rolled;
+    next.lastRollSeq = (next.lastRollSeq || 0) + 1;
+    next.lastRollSeat = seatIdx;
+    next.turnSeq = (next.turnSeq || 0) + 1;
+    next.phase = 'rolling';
+    next.pendingAction = 'finish_roll';
+    next.pendingExtraTurn = false;
+    next.pendingReason = '';
+    next.lastActorUid = localUser?.uid || '';
+    next.lastEventText = `${seat.displayName} رمى ${rolled}...`.slice(0, 150);
+    publishMatchState(next);
   }
 
   function pickSmartBotPawn(stateObj, seatIdx, diceValue) {
@@ -776,11 +957,14 @@ export function createLudoController(options = {}) {
     return bestPawn;
   }
 
-  function performMove(seatIdx, pawnIdx) {
+  function performMove(seatIdx, pawnIdx, options = {}) {
+    const isAutomated = Boolean(options.isAuto);
     if (!matchState || matchState.status !== 'playing') return;
     if (matchState.turnIdx !== seatIdx || matchState.phase !== 'move') return;
+    if (matchState.pendingAction && matchState.pendingAction !== 'none') return;
     const seatCur = matchState.seats[seatIdx];
-    if (!seatCur.isBot && seatCur.uid !== localUser?.uid) {
+    if (!seatCur) return;
+    if (!isAutomated && !seatCur.isBot && seatCur.uid !== localUser?.uid) {
       onToast('لا يمكنك تحريك قطعة لا تخصك!', 'warning', 2200);
       return;
     }
@@ -788,13 +972,14 @@ export function createLudoController(options = {}) {
     const valid = getValidPawnMoves(seatCur, matchState.diceValue);
     if (!valid.includes(pawnIdx)) return;
 
-    clearTimers();
+    clearTurnTimer();
     const next = JSON.parse(JSON.stringify(matchState));
     const seat = next.seats[seatIdx];
     const dice = next.diceValue;
     const prevStep = seat.pawns[pawnIdx];
     const nextStep = prevStep === 0 ? 1 : prevStep + dice;
     seat.pawns[pawnIdx] = nextStep;
+    seat.finishedCount = seat.pawns.filter((s) => s === 57).length;
 
     let captured = false;
     let reachedHome = false;
@@ -802,7 +987,6 @@ export function createLudoController(options = {}) {
 
     if (nextStep === 57) {
       reachedHome = true;
-      seat.finishedCount = seat.pawns.filter((s) => s === 57).length;
       eventNote = `${seat.displayName} أدخل قطعة إلى مثلث النهاية.`;
       playCaptureSound();
     } else if (nextStep >= 1 && nextStep <= 51) {
@@ -826,6 +1010,9 @@ export function createLudoController(options = {}) {
       playPawnStepSound();
     }
 
+    next.turnSeq = (next.turnSeq || 0) + 1;
+    next.lastActorUid = localUser?.uid || '';
+
     // فحص الفوز الكامل (4 قطع وصلت إلى 57)
     if (seat.finishedCount >= 4 && !next.winners.includes(seatIdx)) {
       next.winners.push(seatIdx);
@@ -833,45 +1020,191 @@ export function createLudoController(options = {}) {
       eventNote = `فاز ${seat.displayName} بالمركز #${next.winners.length}.`;
       if (next.winners.length >= 3) {
         next.status = 'finished';
-        next.lastEventText = eventNote;
+        next.pendingAction = 'none';
+        next.pendingExtraTurn = false;
+        next.pendingReason = '';
+        next.lastEventText = eventNote.slice(0, 150);
         publishMatchState(next);
         return;
       }
     }
 
-    const extraTurn = dice === 6 || captured || reachedHome;
-    if (seat.finishedCount >= 4) {
-      advanceTurn(next, false, eventNote);
-    } else {
-      advanceTurn(
-        next,
-        extraTurn,
-        extraTurn ? `${eventNote} (دور إضافي!)` : eventNote
-      );
-    }
-
+    const extraTurn = seat.finishedCount < 4 && (dice === 6 || captured || reachedHome);
+    next.phase = 'move';
+    next.pendingAction = 'post_move_advance';
+    next.pendingExtraTurn = extraTurn;
+    next.pendingReason = extraTurn ? `${eventNote} (دور إضافي!)` : eventNote;
+    next.lastEventText = (extraTurn ? `${eventNote} (دور إضافي!)` : eventNote).slice(0, 150);
     publishMatchState(next);
   }
 
-  function scheduleBotOrAutoFlow() {
-    clearTimers();
-    if (!isOpen || !matchState || matchState.status !== 'playing' || !isHost()) return;
-    const seat = matchState.seats[matchState.turnIdx];
-    if (!seat || !seat.isBot) return;
+  /**
+   * مدير الأدوار الصارم (Strict Turn Manager):
+   * - لا يُلغي المؤقّت النشط أبداً عند عودة صدى نفس الحالة من Firebase RTDB.
+   * - ينتظر انتهاء دوران النرد (DICE_ANIM_MS) ثم انتهاء حركة القطعة (PAWN_MOVE_ANIM_MS)
+   *   وبعد تأخير 1 ثانية ينقل الدور تلقائياً للاعب أو البوت التالي.
+   * - يعالج أيضاً أي حالة عالقة قديمة فيها phase='move' ولا توجد أي حركة متاحة.
+   */
+  function runTurnManager(force = false) {
+    if (!isOpen || !matchState || matchState.status !== 'playing') {
+      clearTurnTimer();
+      return;
+    }
 
-    if (matchState.phase === 'roll') {
-      botTimerId = window.setTimeout(() => {
-        if (isOpen && matchState?.turnIdx === seat.colorIdx && matchState?.phase === 'roll') {
-          performRoll(seat.colorIdx);
+    const stateKey = getTurnStateKey(matchState);
+    if (!force && stateKey === lastScheduledKey && turnTimerId !== 0) {
+      return; // تجاهل صدى RTDB لنفس الحالة حتى لا ينقطع المؤقّت!
+    }
+
+    clearTurnTimer();
+
+    const expectedTurnSeq = matchState.turnSeq || 0;
+    const activeSeat = matchState.seats[matchState.turnIdx];
+    if (!activeSeat) return;
+
+    // 1) تخطي تلقائي لأي مقعد أكمل كل قطعه الـ 4
+    if (activeSeat.finishedCount >= 4 && matchState.pendingAction === 'none') {
+      const extraMs = getDriverExtraDelayMs(matchState);
+      if (extraMs >= 0) {
+        lastScheduledKey = stateKey;
+        turnTimerId = window.setTimeout(() => {
+          turnTimerId = 0;
+          lastScheduledKey = '';
+          if (!isOpen || !matchState || (matchState.turnSeq || 0) !== expectedTurnSeq) return;
+          const next = JSON.parse(JSON.stringify(matchState));
+          next.turnSeq = (next.turnSeq || 0) + 1;
+          next.lastActorUid = localUser?.uid || '';
+          advanceTurn(next, false, `${activeSeat.displayName} أنهى الجولة`);
+          publishMatchState(next);
+        }, TURN_DELAY_MS + extraMs);
+      }
+      return;
+    }
+
+    // 2) مرحلة دوران النرد → بعد انتهاء الأنميشن تُحتسب الحركات المتاحة
+    if (matchState.phase === 'rolling' || matchState.pendingAction === 'finish_roll') {
+      const extraMs = getDriverExtraDelayMs(matchState);
+      if (extraMs >= 0) {
+        lastScheduledKey = stateKey;
+        turnTimerId = window.setTimeout(() => {
+          turnTimerId = 0;
+          lastScheduledKey = '';
+          resolveAfterDiceRoll(expectedTurnSeq);
+        }, DICE_ANIM_MS + extraMs);
+      }
+      return;
+    }
+
+    // 3) تمرير الدور بعد انعدام الحركات أو قاعدة 3 ستّات (تأخير 1 ثانية)
+    if (
+      matchState.pendingAction === 'no_moves_pass' ||
+      matchState.pendingAction === 'three_six_pass'
+    ) {
+      const extraMs = getDriverExtraDelayMs(matchState);
+      if (extraMs >= 0) {
+        lastScheduledKey = stateKey;
+        turnTimerId = window.setTimeout(() => {
+          turnTimerId = 0;
+          lastScheduledKey = '';
+          commitNextTurn(expectedTurnSeq);
+        }, TURN_DELAY_MS + extraMs);
+      }
+      return;
+    }
+
+    // 4) تمرير الدور بعد انتهاء انزلاق القطعة + تأخير 1 ثانية
+    if (matchState.pendingAction === 'post_move_advance') {
+      const extraMs = getDriverExtraDelayMs(matchState);
+      if (extraMs >= 0) {
+        lastScheduledKey = stateKey;
+        turnTimerId = window.setTimeout(() => {
+          turnTimerId = 0;
+          lastScheduledKey = '';
+          commitNextTurn(expectedTurnSeq);
+        }, PAWN_MOVE_ANIM_MS + TURN_DELAY_MS + extraMs);
+      }
+      return;
+    }
+
+    // 5) حماية ذاتية ضد أي حالة قديمة/عالقة فيها phase='move' ولا توجد أي حركة متاحة
+    if (matchState.phase === 'move') {
+      const validMoves = getValidPawnMoves(activeSeat, matchState.diceValue);
+      if (validMoves.length === 0) {
+        const extraMs = getDriverExtraDelayMs({
+          ...matchState,
+          pendingAction: 'no_moves_pass',
+        });
+        if (extraMs >= 0) {
+          lastScheduledKey = stateKey;
+          turnTimerId = window.setTimeout(() => {
+            turnTimerId = 0;
+            lastScheduledKey = '';
+            if (!isOpen || !matchState || (matchState.turnSeq || 0) !== expectedTurnSeq) return;
+            const next = JSON.parse(JSON.stringify(matchState));
+            next.turnSeq = (next.turnSeq || 0) + 1;
+            next.consecutiveSixes = 0;
+            next.lastActorUid = localUser?.uid || '';
+            advanceTurn(next, false, `${activeSeat.displayName} لا يملك حركة`);
+            publishMatchState(next);
+          }, TURN_DELAY_MS + extraMs);
         }
-      }, 950);
-    } else if (matchState.phase === 'move') {
-      botTimerId = window.setTimeout(() => {
-        if (isOpen && matchState?.turnIdx === seat.colorIdx && matchState?.phase === 'move') {
-          const chosen = pickSmartBotPawn(matchState, seat.colorIdx, matchState.diceValue);
-          if (chosen >= 0) performMove(seat.colorIdx, chosen);
+        return;
+      }
+
+      // إذا كان البوت في مرحلة التحريك → يختار ويتحرك تلقائياً بعد 1 ثانية
+      if (activeSeat.isBot) {
+        const extraMs = getDriverExtraDelayMs(matchState);
+        if (extraMs >= 0) {
+          lastScheduledKey = stateKey;
+          turnTimerId = window.setTimeout(() => {
+            turnTimerId = 0;
+            lastScheduledKey = '';
+            if (!isOpen || !matchState || (matchState.turnSeq || 0) !== expectedTurnSeq) return;
+            if (matchState.turnIdx !== activeSeat.colorIdx || matchState.phase !== 'move') return;
+            const chosen = pickSmartBotPawn(matchState, activeSeat.colorIdx, matchState.diceValue);
+            if (chosen >= 0) {
+              performMove(activeSeat.colorIdx, chosen, { isAuto: true });
+            } else {
+              const pass = JSON.parse(JSON.stringify(matchState));
+              pass.turnSeq = (pass.turnSeq || 0) + 1;
+              pass.lastActorUid = localUser?.uid || '';
+              advanceTurn(pass, false, `${activeSeat.displayName} لا يملك حركة`);
+              publishMatchState(pass);
+            }
+          }, BOT_MOVE_DELAY_MS + extraMs);
         }
-      }, 1050);
+        return;
+      }
+
+      // إذا كان اللاعب البشري المحلي لديه حركة واحدة فقط → تتحرك تلقائياً بسلاسة
+      if (activeSeat.uid === localUser?.uid && validMoves.length === 1) {
+        lastScheduledKey = stateKey;
+        turnTimerId = window.setTimeout(() => {
+          turnTimerId = 0;
+          lastScheduledKey = '';
+          if (!isOpen || !matchState || (matchState.turnSeq || 0) !== expectedTurnSeq) return;
+          if (matchState.turnIdx === activeSeat.colorIdx && matchState.phase === 'move') {
+            performMove(activeSeat.colorIdx, validMoves[0], { isAuto: true });
+          }
+        }, AUTO_SINGLE_MOVE_MS);
+      }
+      return;
+    }
+
+    // 6) إذا كان الدور لبوت في مرحلة الرمي → يرمي النرد تلقائياً بعد 1 ثانية
+    if (matchState.phase === 'roll' && activeSeat.isBot) {
+      const extraMs = getDriverExtraDelayMs(matchState);
+      if (extraMs >= 0) {
+        lastScheduledKey = stateKey;
+        turnTimerId = window.setTimeout(() => {
+          turnTimerId = 0;
+          lastScheduledKey = '';
+          if (!isOpen || !matchState || (matchState.turnSeq || 0) !== expectedTurnSeq) return;
+          if (matchState.turnIdx === activeSeat.colorIdx && matchState.phase === 'roll') {
+            performRoll(activeSeat.colorIdx, { isBotAuto: true });
+          }
+        }, BOT_ROLL_DELAY_MS + extraMs);
+      }
     }
   }
 
@@ -893,13 +1226,18 @@ export function createLudoController(options = {}) {
       role: localUser.role || 'visitor',
       isBot: false,
     };
-    next.lastEventText = `انضم ${next.seats[openIdx].displayName} إلى اللون ${LUDO_COLORS[openIdx].name}!`;
+    // إذا أخذ اللاعب مقعد البوت النشط قبل الرمي أو التحريك، نلغي مؤقّت البوت فوراً بتحديث turnSeq
+    if (next.turnIdx === openIdx && next.pendingAction === 'none') {
+      next.turnSeq = (next.turnSeq || 0) + 1;
+      clearTurnTimer();
+    }
+    next.lastEventText = `انضم ${next.seats[openIdx].displayName} إلى اللون ${LUDO_COLORS[openIdx].name}!`.slice(0, 150);
     publishMatchState(next);
   }
 
   function startNewGame() {
     if (!localUser || !localProfile) return;
-    clearTimers();
+    clearTurnTimer();
     animRollSeqSeen = -1;
     const fresh = createEmptyMatchState(
       localUser,
@@ -909,6 +1247,18 @@ export function createLudoController(options = {}) {
     victoryModalEl?.classList.add('hidden');
     publishMatchState(fresh);
     onToast('بدأت جولة لودو جديدة.', 'success', 2600);
+  }
+
+  function applyRemoteState(rawVal) {
+    const normalized = normalizeMatchState(rawVal);
+    if (!normalized) return;
+    if (normalized.lastRollSeq < animRollSeqSeen) {
+      animRollSeqSeen = -1;
+      clearTurnTimer();
+    }
+    matchState = normalized;
+    renderAll(normalized.lastRollSeq !== animRollSeqSeen);
+    runTurnManager(false);
   }
 
   function connectSync() {
@@ -924,9 +1274,7 @@ export function createLudoController(options = {}) {
       rtdbHandler = (snap) => {
         const val = snap?.val?.();
         if (val && Array.isArray(val.seats)) {
-          matchState = val;
-          renderAll(val.lastRollSeq !== animRollSeqSeen);
-          scheduleBotOrAutoFlow();
+          applyRemoteState(val);
         } else if (localUser && localProfile && !matchState) {
           startNewGame();
         }
@@ -945,17 +1293,16 @@ export function createLudoController(options = {}) {
         channel.onmessage = (event) => {
           const msg = event?.data;
           if (msg?.type === 'ludo_state' && msg.payload) {
-            matchState = msg.payload;
-            renderAll(msg.payload.lastRollSeq !== animRollSeqSeen);
-            scheduleBotOrAutoFlow();
+            applyRemoteState(msg.payload);
           }
         };
       }
       const raw = localStorage.getItem(MOCK_LUDO_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.seats)) {
-          matchState = parsed;
+        const normalized = normalizeMatchState(parsed);
+        if (normalized) {
+          matchState = normalized;
         }
       }
     } catch {
@@ -994,6 +1341,7 @@ export function createLudoController(options = {}) {
     if (seatIdx < 0) return;
     const bub = cornerPods[seatIdx]?.querySelector(`[data-bubble="${seatIdx}"]`);
     if (!bub) return;
+    bub.setAttribute('dir', 'auto');
     bub.textContent = text;
     bub.classList.remove('hidden', 'leaving');
     if (bub._timer) clearTimeout(bub._timer);
@@ -1013,7 +1361,7 @@ export function createLudoController(options = {}) {
     const waitingForRtdb = connectSync();
     if (matchState) {
       renderAll(false);
-      scheduleBotOrAutoFlow();
+      runTurnManager(true);
     } else if (!waitingForRtdb) {
       matchState = createEmptyMatchState(user, profile, true);
       publishMatchState(matchState);

@@ -142,6 +142,86 @@ function buildRoyalCrown(goldMat) {
 }
 
 /**
+ * فيونكة / ربطة شعر أنيقة لإطلالة أسماء الثانية
+ */
+function buildHairRibbon(ribbonMat, goldMat) {
+  const bow = new THREE.Group();
+  const loopGeo = new THREE.SphereGeometry(0.056, 10, 8);
+  for (const side of [-1, 1]) {
+    const loop = new THREE.Mesh(loopGeo, ribbonMat);
+    loop.scale.set(1.25, 0.72, 0.45);
+    loop.position.set(side * 0.06, 0, 0);
+    loop.rotation.z = side * -0.22;
+    bow.add(loop);
+
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.095, 0.012), ribbonMat);
+    tail.position.set(side * 0.032, -0.058, -0.008);
+    tail.rotation.z = side * 0.35;
+    bow.add(tail);
+  }
+  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), goldMat);
+  knot.scale.set(1, 0.9, 0.85);
+  bow.add(knot);
+  return bow;
+}
+
+/**
+ * عقد / سلسلة ذهبية بلآلئ لإطلالة أسماء الثانية
+ */
+function buildPearlNecklace(goldMat) {
+  const necklace = new THREE.Group();
+  const chain = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.007, 6, 22), goldMat);
+  chain.rotation.x = Math.PI / 2 + 0.34;
+  chain.position.set(0, 0.452, 0.032);
+  necklace.add(chain);
+
+  const pearlMat = new THREE.MeshStandardMaterial({
+    color: 0xfffaf0,
+    roughness: 0.16,
+    metalness: 0.12,
+  });
+  const beadGeo = new THREE.SphereGeometry(0.013, 6, 6);
+  const angles = [-0.65, -0.32, 0, 0.32, 0.65];
+  for (const a of angles) {
+    const bead = new THREE.Mesh(beadGeo, pearlMat);
+    bead.position.set(
+      Math.sin(a) * 0.095,
+      a === 0 ? 0.402 : 0.415 + Math.abs(a) * 0.025,
+      Math.cos(a) * 0.106 + 0.018
+    );
+    necklace.add(bead);
+  }
+  const pendant = new THREE.Mesh(new THREE.OctahedronGeometry(0.019, 0), goldMat);
+  pendant.position.set(0, 0.382, 0.13);
+  necklace.add(pendant);
+  return necklace;
+}
+
+/**
+ * قبعة كاجوال أنيقة لنموذج الزائر الذكر الكاجوال
+ */
+function buildCasualCap(capMat, accentMat) {
+  const cap = new THREE.Group();
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(0.154, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
+    capMat
+  );
+  dome.scale.set(1.0, 0.94, 1.04);
+  cap.add(dome);
+
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.128, 0.135, 0.018, 14, 1, false, -0.95, 1.9), accentMat);
+  brim.scale.set(1.02, 1, 1.25);
+  brim.position.set(0, 0.01, 0.095);
+  brim.rotation.x = 0.14;
+  cap.add(brim);
+
+  const button = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 6), accentMat);
+  button.position.set(0, 0.145, 0);
+  cap.add(button);
+  return cap;
+}
+
+/**
  * بناء مجسم الأفاتار الكامل متمركزاً عند أخمص القدمين (y = 0)
  */
 export function createHumanAvatar(options = {}) {
@@ -149,23 +229,42 @@ export function createHumanAvatar(options = {}) {
     displayName = 'ضيف',
     role = 'visitor',
     avatarColor = '#c29136',
+    avatarStyle = '',
+    gender = '',
     textures,
     withTorch = role === 'asmaa',
   } = options;
 
   const isAsmaa = role === 'asmaa';
+  const resolvedStyle =
+    avatarStyle ||
+    (isAsmaa
+      ? 'asmaa_crown_gown'
+      : gender === 'female'
+        ? 'female_modest_hijab'
+        : 'male_classic');
+
+  const isAsmaaCrown = resolvedStyle === 'asmaa_crown_gown';
+  const isAsmaaRibbon = resolvedStyle === 'asmaa_ribbon_dress';
+  const isFemaleHijab = resolvedStyle === 'female_modest_hijab';
+  const isFemaleChic = resolvedStyle === 'female_chic_ponytail';
+  const isMaleClassic = resolvedStyle === 'male_classic';
+  const isMaleCasual = resolvedStyle === 'male_casual';
+  const isFemaleModel = isAsmaa || isFemaleHijab || isFemaleChic || gender === 'female';
+  const hasSkirt = isAsmaaCrown || isAsmaaRibbon || isFemaleHijab || isFemaleChic;
+
   const root = new THREE.Group();
-  root.name = `avatar_${role}`;
+  root.name = `avatar_${role}_${resolvedStyle}`;
 
   // الخامات الأساسية للأفاتار
   const skinMat = new THREE.MeshStandardMaterial({
-    color: isAsmaa ? 0xf2c8a8 : 0xe8bc98,
+    color: isFemaleModel ? 0xf2c8a8 : 0xe4b590,
     roughness: 0.58,
     metalness: 0.02,
   });
 
   const hairMat = new THREE.MeshStandardMaterial({
-    color: isAsmaa ? 0x2d1d15 : 0x31231b,
+    color: isAsmaaCrown ? 0x2d1d15 : isAsmaaRibbon ? 0x422519 : isFemaleChic ? 0x3b2316 : 0x2b1e16,
     roughness: 0.65,
     metalness: 0.06,
   });
@@ -177,36 +276,58 @@ export function createHumanAvatar(options = {}) {
     metalness: 0.88,
   });
 
-  const primaryOutfitColor = isAsmaa
-    ? new THREE.Color('#f0d8a8') // شامبانيا ملكي لأسماء
-    : new THREE.Color(avatarColor || '#2c7a7b');
+  const whiteShirtMat = new THREE.MeshStandardMaterial({
+    color: 0xfbf7ee,
+    roughness: 0.72,
+    metalness: 0.02,
+  });
 
-  const accentColor = isAsmaa
-    ? new THREE.Color('#8a2c3b') // عنابي ملكي للوشاح والتفاصيل
-    : primaryOutfitColor.clone().multiplyScalar(0.68);
+  const primaryOutfitColor = isAsmaaCrown
+    ? new THREE.Color(avatarColor && avatarColor !== '#c29136' ? avatarColor : '#f0d8a8')
+    : isAsmaaRibbon
+      ? new THREE.Color(avatarColor && avatarColor !== '#c29136' ? avatarColor : '#d98a98')
+      : new THREE.Color(avatarColor || (isMaleClassic ? '#355c8a' : isMaleCasual ? '#1f6b52' : isFemaleHijab ? '#6c4170' : '#2c7a7b'));
+
+  const accentColor = isAsmaaCrown
+    ? new THREE.Color('#8a2c3b')
+    : isAsmaaRibbon
+      ? new THREE.Color('#f4e2bc')
+      : isFemaleHijab
+        ? new THREE.Color('#efe2c7')
+        : isMaleClassic
+          ? new THREE.Color('#1f242c')
+          : primaryOutfitColor.clone().multiplyScalar(0.68);
 
   const outfitMat = new THREE.MeshStandardMaterial({
     color: primaryOutfitColor,
-    roughness: isAsmaa ? 0.48 : 0.68,
-    metalness: isAsmaa ? 0.18 : 0.05,
+    roughness: isAsmaa ? 0.46 : 0.66,
+    metalness: isAsmaa ? 0.16 : 0.05,
   });
 
   const accentMat = new THREE.MeshStandardMaterial({
     color: accentColor,
-    roughness: 0.72,
-    metalness: 0.06,
+    roughness: 0.64,
+    metalness: 0.08,
   });
 
   const trousersMat = new THREE.MeshStandardMaterial({
-    color: isAsmaa ? 0x7b2535 : 0x2e3138,
+    color: isAsmaaCrown
+      ? 0x7b2535
+      : isAsmaaRibbon
+        ? 0xa45768
+        : isFemaleHijab
+          ? primaryOutfitColor.clone().multiplyScalar(0.88).getHex()
+          : isMaleCasual
+            ? 0x3b485b
+            : 0x262930,
     roughness: 0.76,
     metalness: 0.03,
   });
 
   const shoeMat = new THREE.MeshStandardMaterial({
-    color: isAsmaa ? 0xc89a3e : 0x2a1f18,
-    roughness: 0.34,
-    metalness: isAsmaa ? 0.48 : 0.15,
+    color: isAsmaa ? 0xc89a3e : isMaleCasual ? 0xf2efe8 : 0x2a1f18,
+    roughness: isMaleCasual ? 0.58 : 0.34,
+    metalness: isAsmaa ? 0.48 : 0.14,
   });
 
   // دائرة ضوء الشعلة على الأرض تحت أسماء
@@ -252,8 +373,8 @@ export function createHumanAvatar(options = {}) {
 
   // الحوض الأساسي
   const hipMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(isAsmaa ? 0.145 : 0.148, isAsmaa ? 0.175 : 0.15, 0.18, 16),
-    isAsmaa ? outfitMat : trousersMat
+    new THREE.CylinderGeometry(isFemaleModel ? 0.145 : 0.152, isFemaleModel ? 0.172 : 0.15, 0.18, 16),
+    hasSkirt ? outfitMat : trousersMat
   );
   hipMesh.scale.set(1.12, 1, 0.8);
   pelvis.add(hipMesh);
@@ -264,7 +385,7 @@ export function createHumanAvatar(options = {}) {
   pelvis.add(torso);
 
   const waistMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.165, 0.135, 0.22, 14),
+    new THREE.CylinderGeometry(isFemaleModel ? 0.16 : 0.172, isFemaleModel ? 0.132 : 0.152, 0.22, 14),
     outfitMat
   );
   waistMesh.scale.set(1.1, 1, 0.78);
@@ -272,7 +393,7 @@ export function createHumanAvatar(options = {}) {
   torso.add(waistMesh);
 
   const chestMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(isAsmaa ? 0.175 : 0.195, 0.16, 0.28, 14),
+    new THREE.CylinderGeometry(isFemaleModel ? 0.172 : 0.202, isFemaleModel ? 0.156 : 0.17, 0.28, 14),
     outfitMat
   );
   chestMesh.scale.set(1.16, 1, 0.8);
@@ -280,10 +401,35 @@ export function createHumanAvatar(options = {}) {
   chestMesh.castShadow = true;
   torso.add(chestMesh);
 
+  // تفاصيل الصدر المميزة لكل نموذج
+  if (isMaleClassic) {
+    // قميص أبيض داخلي وربطة عنق للبدلة الكلاسيكية
+    const shirtFront = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.26, 0.03), whiteShirtMat);
+    shirtFront.position.set(0, 0.34, 0.138);
+    torso.add(shirtFront);
+    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.23, 0.018), accentMat);
+    tie.position.set(0, 0.31, 0.154);
+    torso.add(tie);
+  } else if (isMaleCasual) {
+    // سحّاب وياقة هودي للزي الكاجوال
+    const teeStripe = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.34, 0.025), whiteShirtMat);
+    teeStripe.position.set(0, 0.28, 0.136);
+    torso.add(teeStripe);
+    const hoodCollar = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.032, 8, 18), accentMat);
+    hoodCollar.rotation.x = Math.PI / 2 + 0.18;
+    hoodCollar.position.set(0, 0.47, -0.025);
+    torso.add(hoodCollar);
+  } else if (isFemaleChic) {
+    // بلوزة داخلية بيضاء تحت الجاكيت القصير
+    const innerTop = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.26, 0.028), whiteShirtMat);
+    innerTop.position.set(0, 0.33, 0.132);
+    torso.add(innerTop);
+  }
+
   // حزام / وشاح ملكي
   const belt = new THREE.Mesh(
-    new THREE.TorusGeometry(0.152, 0.022, 10, 22),
-    isAsmaa ? accentMat : goldMat
+    new THREE.TorusGeometry(0.152, isAsmaaRibbon ? 0.028 : 0.022, 10, 22),
+    isAsmaa || isFemaleHijab ? accentMat : goldMat
   );
   belt.rotation.x = Math.PI / 2;
   belt.scale.set(1.06, 0.78, 1);
@@ -295,26 +441,76 @@ export function createHumanAvatar(options = {}) {
   buckle.position.set(0, 0.04, 0.13);
   torso.add(buckle);
 
-  // تنورة احتفالية انسيابية لأسماء (تتأقلم عند الجلوس)
+  // تنورة / فستان مختلف الشكل لكل نموذج نسائي
   let royalSkirt = null;
-  if (isAsmaa) {
+  let baseSkirtY = -0.27;
+  if (isAsmaaCrown) {
+    // خيار أسماء 1: فستان حفلة منفوش طويل بحاشية ذهبية
     royalSkirt = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.165, 0.33, 0.56, 22, 1, false),
+      new THREE.CylinderGeometry(0.165, 0.36, 0.62, 24, 1, false),
       outfitMat
     );
-    royalSkirt.scale.set(1.06, 1, 0.92);
-    royalSkirt.position.y = -0.27;
+    royalSkirt.scale.set(1.08, 1, 0.96);
+    baseSkirtY = -0.3;
+    royalSkirt.position.y = baseSkirtY;
     royalSkirt.castShadow = true;
     pelvis.add(royalSkirt);
 
     const skirtTrim = new THREE.Mesh(
-      new THREE.TorusGeometry(0.325, 0.016, 8, 28),
+      new THREE.TorusGeometry(0.352, 0.017, 8, 28),
       goldMat
     );
     skirtTrim.rotation.x = Math.PI / 2;
-    skirtTrim.scale.set(1.06, 0.92, 1);
-    skirtTrim.position.y = -0.54;
-    pelvis.add(skirtTrim);
+    skirtTrim.scale.set(1.08, 0.96, 1);
+    skirtTrim.position.y = -0.3;
+    royalSkirt.add(skirtTrim);
+  } else if (isAsmaaRibbon) {
+    // خيار أسماء 2: فستان ميدي A-line بكسرات ناعمة (مختلف كلياً عن فستان الحفلة المنفوش)
+    royalSkirt = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.158, 0.25, 0.46, 10, 1, false),
+      outfitMat
+    );
+    royalSkirt.scale.set(1.05, 1, 0.88);
+    baseSkirtY = -0.22;
+    royalSkirt.position.y = baseSkirtY;
+    royalSkirt.castShadow = true;
+    pelvis.add(royalSkirt);
+
+    const hemBand = new THREE.Mesh(
+      new THREE.TorusGeometry(0.244, 0.015, 8, 20),
+      accentMat
+    );
+    hemBand.rotation.x = Math.PI / 2;
+    hemBand.scale.set(1.05, 0.88, 1);
+    hemBand.position.y = -0.22;
+    royalSkirt.add(hemBand);
+  } else if (isFemaleHijab) {
+    // زائرة 1: فستان محتشم طويل وانسيابي
+    royalSkirt = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.16, 0.24, 0.68, 18, 1, false),
+      outfitMat
+    );
+    royalSkirt.scale.set(1.04, 1, 0.88);
+    baseSkirtY = -0.33;
+    royalSkirt.position.y = baseSkirtY;
+    royalSkirt.castShadow = true;
+    pelvis.add(royalSkirt);
+  } else if (isFemaleChic) {
+    // زائرة 2: تنورة قصيرة بطيّات مع جاكيت أنيق
+    royalSkirt = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.152, 0.22, 0.34, 12, 1, false),
+      accentMat
+    );
+    royalSkirt.scale.set(1.04, 1, 0.85);
+    baseSkirtY = -0.17;
+    royalSkirt.position.y = baseSkirtY;
+    royalSkirt.castShadow = true;
+    pelvis.add(royalSkirt);
+  }
+
+  // سلسلة/عقد لؤلؤي لإطلالة أسماء الثانية فقط
+  if (isAsmaaRibbon) {
+    torso.add(buildPearlNecklace(goldMat));
   }
 
   // ياقة عنق أنيقة
@@ -347,46 +543,110 @@ export function createHumanAvatar(options = {}) {
   head.castShadow = true;
   headPivot.add(head);
 
-  // الأذنان
-  const earGeo = new THREE.SphereGeometry(0.028, 6, 5);
-  for (const side of [-1, 1]) {
-    const ear = new THREE.Mesh(earGeo, skinMat);
-    ear.position.set(side * 0.135, 0.185, -0.01);
-    headPivot.add(ear);
+  // الأذنان (تُخفى داخل الحجاب)
+  if (!isFemaleHijab) {
+    const earGeo = new THREE.SphereGeometry(0.028, 6, 5);
+    for (const side of [-1, 1]) {
+      const ear = new THREE.Mesh(earGeo, skinMat);
+      ear.position.set(side * 0.135, 0.185, -0.01);
+      headPivot.add(ear);
+    }
   }
 
-  // الشعر العلوي والجانبي
-  const hairTop = new THREE.Mesh(
-    new THREE.SphereGeometry(0.152, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62),
-    hairMat
-  );
-  hairTop.scale.set(0.98, 1.08, 1.02);
-  hairTop.position.set(0, 0.2, -0.012);
-  headPivot.add(hairTop);
-
-  if (isAsmaa) {
-    // شعر طويل انسيابي خلف الرأس لأسماء
-    const hairBack = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.125, 0.145, 0.34, 10),
-      hairMat
+  // الشعر / الحجاب / التاج / الفيونكة / القبعة حسب النموذج المختار
+  if (isFemaleHijab) {
+    const hijabWrap = new THREE.Mesh(
+      new THREE.SphereGeometry(0.168, 16, 12),
+      accentMat
     );
-    hairBack.scale.set(1.06, 1, 0.55);
-    hairBack.position.set(0, 0.05, -0.105);
-    hairBack.castShadow = true;
-    headPivot.add(hairBack);
+    hijabWrap.scale.set(1.0, 1.06, 1.05);
+    hijabWrap.position.set(0, 0.195, -0.024);
+    hijabWrap.castShadow = true;
+    headPivot.add(hijabWrap);
 
-    // تاج أسماء الملكي الذهبي
-    const crown = buildRoyalCrown(goldMat);
-    crown.position.set(0, 0.335, 0.01);
-    headPivot.add(crown);
+    const hijabDrape = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.138, 0.178, 0.24, 14),
+      accentMat
+    );
+    hijabDrape.scale.set(1.04, 1, 0.85);
+    hijabDrape.position.set(0, 0.02, -0.01);
+    headPivot.add(hijabDrape);
   } else {
-    const hairBack = new THREE.Mesh(
-      new THREE.SphereGeometry(0.138, 10, 8),
+    const hairTop = new THREE.Mesh(
+      new THREE.SphereGeometry(0.152, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62),
       hairMat
     );
-    hairBack.scale.set(0.95, 0.85, 0.72);
-    hairBack.position.set(0, 0.17, -0.065);
-    headPivot.add(hairBack);
+    hairTop.scale.set(0.98, 1.08, 1.02);
+    hairTop.position.set(0, 0.2, -0.012);
+    headPivot.add(hairTop);
+
+    if (isAsmaaCrown) {
+      // شعر طويل انسيابي + تاج أسماء الملكي الذهبي
+      const hairBack = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.125, 0.148, 0.36, 10),
+        hairMat
+      );
+      hairBack.scale.set(1.08, 1, 0.56);
+      hairBack.position.set(0, 0.04, -0.105);
+      hairBack.castShadow = true;
+      headPivot.add(hairBack);
+
+      const crown = buildRoyalCrown(goldMat);
+      crown.position.set(0, 0.335, 0.01);
+      headPivot.add(crown);
+    } else if (isAsmaaRibbon) {
+      // شعر متوسط بتموّجات + فيونكة / ربطة شعر أنيقة (بدون تاج)
+      const hairBack = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.128, 0.16, 0.24, 12),
+        hairMat
+      );
+      hairBack.scale.set(1.08, 1, 0.64);
+      hairBack.position.set(0, 0.1, -0.095);
+      headPivot.add(hairBack);
+
+      const headband = new THREE.Mesh(
+        new THREE.TorusGeometry(0.148, 0.014, 6, 20, Math.PI),
+        accentMat
+      );
+      headband.position.set(0, 0.22, -0.01);
+      headPivot.add(headband);
+
+      const ribbon = buildHairRibbon(accentMat, goldMat);
+      ribbon.position.set(0.06, 0.325, -0.02);
+      ribbon.rotation.set(0.25, 0.35, -0.2);
+      headPivot.add(ribbon);
+    } else if (isFemaleChic) {
+      // ذيل حصان عالٍ مميز للزائرة الأنثى
+      const hairBack = new THREE.Mesh(
+        new THREE.SphereGeometry(0.138, 10, 8),
+        hairMat
+      );
+      hairBack.scale.set(0.95, 0.85, 0.72);
+      hairBack.position.set(0, 0.17, -0.065);
+      headPivot.add(hairBack);
+
+      const hairTie = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.01, 6, 12), outfitMat);
+      hairTie.position.set(0, 0.26, -0.145);
+      headPivot.add(hairTie);
+
+      const ponytail = new THREE.Mesh(new THREE.ConeGeometry(0.048, 0.28, 10), hairMat);
+      ponytail.position.set(0, 0.145, -0.178);
+      ponytail.rotation.x = 2.65;
+      headPivot.add(ponytail);
+    } else if (isMaleCasual) {
+      // قبعة كاجوال للزائر الذكر
+      const cap = buildCasualCap(accentMat, outfitMat);
+      cap.position.set(0, 0.23, 0);
+      headPivot.add(cap);
+    } else {
+      const hairBack = new THREE.Mesh(
+        new THREE.SphereGeometry(0.138, 10, 8),
+        hairMat
+      );
+      hairBack.scale.set(0.95, 0.85, 0.72);
+      hairBack.position.set(0, 0.17, -0.065);
+      headPivot.add(hairBack);
+    }
   }
 
   // ملامح الوجه المحبّبة (عينان، حاجبان، أنف بسيط، ابتسامة دافئة)
@@ -430,7 +690,10 @@ export function createHumanAvatar(options = {}) {
     shoulder.position.set(side * (isAsmaa ? 0.22 : 0.24), 0.43, 0);
     torso.add(shoulder);
 
-    const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.056, 12, 10), outfitMat);
+    const shoulderCap = new THREE.Mesh(
+      new THREE.SphereGeometry(isAsmaaRibbon ? 0.072 : 0.056, 12, 10),
+      outfitMat
+    );
     shoulder.add(shoulderCap);
 
     const upperArm = new THREE.Mesh(
@@ -531,7 +794,7 @@ export function createHumanAvatar(options = {}) {
   });
   const badgeSprite = new THREE.Sprite(badgeMat);
   badgeSprite.position.y = 2.08;
-  badgeSprite.scale.set(1.42, 0.36, 1);
+  badgeSprite.scale.set(isAsmaa ? 1.72 : 1.44, 0.36, 1);
   root.add(badgeSprite);
 
   // فقاعة الرسائل والإيموجي (جاهزة للمرحلة 7)
@@ -549,20 +812,90 @@ export function createHumanAvatar(options = {}) {
   root.add(bubbleSprite);
   let bubbleTimer = 0;
 
+  // أيقونة مؤشر التحدث بالميكروفون بجانب لوحة الاسم
+  const speakCanvas = document.createElement('canvas');
+  speakCanvas.width = 96;
+  speakCanvas.height = 96;
+  const speakCtx = speakCanvas.getContext('2d');
+  if (speakCtx) {
+    speakCtx.clearRect(0, 0, 96, 96);
+    // دائرة خلفية خضراء واضحة بحافة كريمية
+    speakCtx.beginPath();
+    speakCtx.arc(48, 48, 40, 0, Math.PI * 2);
+    speakCtx.fillStyle = '#1a5c44';
+    speakCtx.fill();
+    speakCtx.lineWidth = 6;
+    speakCtx.strokeStyle = '#fbf8f2';
+    speakCtx.stroke();
+
+    // رسم أيقونة الميكروفون بالأبيض
+    speakCtx.fillStyle = '#fbf8f2';
+    speakCtx.strokeStyle = '#fbf8f2';
+    speakCtx.lineWidth = 5;
+    speakCtx.lineCap = 'round';
+    speakCtx.beginPath();
+    speakCtx.roundRect(38, 22, 20, 31, 10);
+    speakCtx.fill();
+
+    // قوس الحامل
+    speakCtx.beginPath();
+    speakCtx.arc(48, 44, 17, 0.15 * Math.PI, 0.85 * Math.PI);
+    speakCtx.stroke();
+
+    // قاعدة الميكروفون
+    speakCtx.beginPath();
+    speakCtx.moveTo(48, 61);
+    speakCtx.lineTo(48, 72);
+    speakCtx.moveTo(36, 72);
+    speakCtx.lineTo(60, 72);
+    speakCtx.stroke();
+
+    // موجات صوتية جانبية
+    speakCtx.lineWidth = 4;
+    speakCtx.beginPath();
+    speakCtx.arc(48, 44, 26, -0.3 * Math.PI, 0.3 * Math.PI);
+    speakCtx.stroke();
+    speakCtx.beginPath();
+    speakCtx.arc(48, 44, 26, 0.7 * Math.PI, 1.3 * Math.PI);
+    speakCtx.stroke();
+  }
+  const speakTex = new THREE.CanvasTexture(speakCanvas);
+  speakTex.colorSpace = THREE.SRGBColorSpace;
+  const speakingSprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: speakTex, transparent: true, depthTest: false })
+  );
+  speakingSprite.position.set(isAsmaa ? -1.04 : -0.88, 2.08, 0);
+  speakingSprite.scale.set(0.36, 0.36, 1);
+  speakingSprite.visible = false;
+  root.add(speakingSprite);
+
   // ==================== محرك حركات الأفاتار السلسة ====================
-  let pose = 'idle'; // 'idle' | 'walk' | 'sit' | 'wave'
+  let pose = 'idle'; // 'idle' | 'walk' | 'sit' | 'sitGround' | 'wave' | 'jump' | 'danceSolo' | 'danceDuo' | 'danceGroup'
   let torchEnabled = Boolean(withTorch);
   let torchPower = 'strong'; // 'strong' | 'calm'
   let lookTargetWorld = null;
   let animTime = 0;
+  let jumpElapsed = 0;
+  let jumpSeq = 0;
+  let isSpeaking = false;
   let seatTargetHeight = 0.5;
   let currentHipY = STAND_HIP_Y;
+  const JUMP_DURATION = 0.85;
 
   function setPose(nextPose, meta = {}) {
+    if (nextPose === 'jump' && (pose !== 'jump' || meta.forceRestart)) {
+      jumpElapsed = 0;
+      jumpSeq += 1;
+    }
     pose = nextPose;
     if (typeof meta.seatY === 'number') {
       seatTargetHeight = meta.seatY;
     }
+  }
+
+  function setSpeaking(active) {
+    isSpeaking = Boolean(active);
+    speakingSprite.visible = isSpeaking;
   }
 
   function setTorchEnabled(enabled) {
@@ -635,12 +968,21 @@ export function createHumanAvatar(options = {}) {
     obj.rotation[axis] = THREE.MathUtils.damp(obj.rotation[axis], target, lambda, dt);
   }
 
-  function update(dt, moveSpeed = 0) {
+  function update(dt, moveSpeed = 0, syncBeatSec = null) {
     animTime += dt;
+    const danceClock = typeof syncBeatSec === 'number' ? syncBeatSec : animTime;
 
     if (bubbleTimer > 0) {
       bubbleTimer -= dt;
       if (bubbleTimer <= 0) bubbleSprite.visible = false;
+    }
+
+    if (isSpeaking) {
+      const pulse = 1 + Math.sin(animTime * 11) * 0.14;
+      speakingSprite.scale.set(0.36 * pulse, 0.36 * pulse, 1);
+      speakingSprite.visible = true;
+    } else if (speakingSprite.visible) {
+      speakingSprite.visible = false;
     }
 
     // نبض لهب الشعلة الدافئ مع احترام وضع (قوية / هادية)
@@ -665,18 +1007,35 @@ export function createHumanAvatar(options = {}) {
       groundLightPool.material.opacity = basePool + flick * 0.16;
     }
 
-    // تحديد الوضعية التلقائية (الحركة تُفعّل المشي ما لم يكن جالساً)
+    // تحديد الوضعية التلقائية
     const activePose =
       pose === 'sit'
         ? 'sit'
-        : pose === 'wave'
-          ? 'wave'
-          : moveSpeed > 0.12
-            ? 'walk'
-            : 'idle';
+        : pose === 'sitGround'
+          ? 'sitGround'
+          : pose === 'jump'
+            ? 'jump'
+            : pose === 'danceSolo'
+              ? 'danceSolo'
+              : pose === 'danceDuo'
+                ? 'danceDuo'
+                : pose === 'danceGroup'
+                  ? 'danceGroup'
+                  : pose === 'wave'
+                    ? 'wave'
+                    : moveSpeed > 0.12
+                      ? 'walk'
+                      : 'idle';
 
     // معامل التنفس
     const breath = Math.sin(animTime * 2.1);
+
+    // إعادة دوران الحوض للوضع الطبيعي في معظم الحالات
+    if (activePose !== 'danceSolo' && activePose !== 'danceDuo' && activePose !== 'danceGroup') {
+      dampAngle(pelvis, 'y', 0, 10, dt);
+      dampAngle(pelvis, 'z', 0, 10, dt);
+      pelvis.position.x = THREE.MathUtils.damp(pelvis.position.x, 0, 10, dt);
+    }
 
     if (activePose === 'sit') {
       // جلوس دقيق بزاوية 90° بالضبط عند الوركين والركبتين فوق مقعد الكرسي
@@ -714,9 +1073,202 @@ export function createHumanAvatar(options = {}) {
       return;
     }
 
+    if (activePose === 'sitGround') {
+      // جلوس مريح على الأرض في نفس المكان
+      currentHipY = THREE.MathUtils.damp(currentHipY, 0.22, 9, dt);
+      pelvis.position.y = currentHipY;
+
+      dampAngle(rightLeg.hip, 'x', -1.42, 9, dt);
+      dampAngle(leftLeg.hip, 'x', -1.42, 9, dt);
+      dampAngle(rightLeg.hip, 'z', -0.26, 9, dt);
+      dampAngle(leftLeg.hip, 'z', 0.26, 9, dt);
+      dampAngle(rightLeg.knee, 'x', 0.55, 9, dt);
+      dampAngle(leftLeg.knee, 'x', 0.55, 9, dt);
+
+      dampAngle(torso, 'x', 0.06 + breath * 0.018, 8, dt);
+      dampAngle(torso, 'y', 0, 8, dt);
+      dampAngle(headPivot, 'x', -0.02 + breath * 0.02, 6, dt);
+      dampAngle(headPivot, 'y', Math.sin(animTime * 0.7) * 0.06, 5, dt);
+
+      if (torchEnabled) {
+        dampAngle(rightArm.shoulder, 'x', -0.92, 8, dt);
+        dampAngle(rightArm.elbow, 'x', -0.52, 8, dt);
+      } else {
+        dampAngle(rightArm.shoulder, 'x', -0.52, 8, dt);
+        dampAngle(rightArm.elbow, 'x', -0.68, 8, dt);
+      }
+      dampAngle(leftArm.shoulder, 'x', -0.52, 8, dt);
+      dampAngle(leftArm.elbow, 'x', -0.68, 8, dt);
+      dampAngle(rightArm.shoulder, 'z', -0.14, 8, dt);
+      dampAngle(leftArm.shoulder, 'z', 0.14, 8, dt);
+
+      if (royalSkirt) {
+        royalSkirt.scale.y = THREE.MathUtils.damp(royalSkirt.scale.y, 0.36, 9, dt);
+        royalSkirt.position.y = THREE.MathUtils.damp(royalSkirt.position.y, -0.04, 9, dt);
+      }
+      return;
+    }
+
     if (royalSkirt) {
       royalSkirt.scale.y = THREE.MathUtils.damp(royalSkirt.scale.y, 1.0, 10, dt);
-      royalSkirt.position.y = THREE.MathUtils.damp(royalSkirt.position.y, -0.27, 10, dt);
+      royalSkirt.position.y = THREE.MathUtils.damp(royalSkirt.position.y, baseSkirtY, 10, dt);
+    }
+
+    if (activePose === 'jump') {
+      jumpElapsed += dt;
+      const t = Math.min(1, jumpElapsed / JUMP_DURATION);
+      // منحنى قفزة سلسة: نزول بسيط قبل القفز ثم ارتفاع عالٍ ثم هبوط مرن
+      let jumpLift = 0;
+      let kneeBend = 0.05;
+      let armRaise = 0;
+      if (t < 0.14) {
+        const p = t / 0.14;
+        jumpLift = -0.11 * Math.sin(p * Math.PI * 0.5);
+        kneeBend = 0.55 * p;
+        armRaise = -0.45 * p;
+      } else if (t < 0.84) {
+        const p = (t - 0.14) / 0.7;
+        jumpLift = Math.sin(p * Math.PI) * 0.88;
+        kneeBend = 0.45 * Math.sin(p * Math.PI);
+        armRaise = 2.65 * Math.sin(p * Math.PI);
+      } else {
+        const p = (t - 0.84) / 0.16;
+        jumpLift = -0.08 * Math.sin(p * Math.PI);
+        kneeBend = 0.38 * Math.sin(p * Math.PI);
+        armRaise = 0.15 * (1 - p);
+      }
+
+      currentHipY = STAND_HIP_Y + jumpLift;
+      pelvis.position.y = currentHipY;
+
+      dampAngle(rightLeg.hip, 'x', -kneeBend * 0.65, 18, dt);
+      dampAngle(leftLeg.hip, 'x', -kneeBend * 0.65, 18, dt);
+      dampAngle(rightLeg.knee, 'x', kneeBend, 18, dt);
+      dampAngle(leftLeg.knee, 'x', kneeBend, 18, dt);
+      dampAngle(torso, 'x', t < 0.14 ? 0.14 : -0.08 * Math.sin(t * Math.PI), 14, dt);
+      dampAngle(headPivot, 'x', -0.08 * Math.sin(t * Math.PI), 14, dt);
+
+      dampAngle(leftArm.shoulder, 'z', 0.15 + armRaise * 0.82, 16, dt);
+      dampAngle(leftArm.shoulder, 'x', -armRaise * 0.25, 16, dt);
+      dampAngle(leftArm.elbow, 'x', -0.25, 14, dt);
+      if (torchEnabled) {
+        dampAngle(rightArm.shoulder, 'x', -0.95 - armRaise * 0.12, 14, dt);
+        dampAngle(rightArm.elbow, 'x', -0.45, 14, dt);
+      } else {
+        dampAngle(rightArm.shoulder, 'z', -0.15 - armRaise * 0.82, 16, dt);
+        dampAngle(rightArm.shoulder, 'x', -armRaise * 0.25, 16, dt);
+        dampAngle(rightArm.elbow, 'x', -0.25, 14, dt);
+      }
+
+      if (t >= 1) {
+        pose = 'idle';
+        jumpElapsed = 0;
+      }
+      return;
+    }
+
+    if (activePose === 'danceSolo' || activePose === 'danceDuo' || activePose === 'danceGroup') {
+      const freq = activePose === 'danceDuo' ? 4.8 : activePose === 'danceGroup' ? 6.6 : 7.8;
+      const p = danceClock * freq;
+      const sway = Math.sin(p);
+      const bounce = Math.abs(Math.sin(p));
+
+      if (activePose === 'danceSolo') {
+        // رقصة فردية حيوية: نطّات إيقاعية + حركة ذراعين متناوبة + دوران جذع
+        currentHipY = THREE.MathUtils.damp(currentHipY, STAND_HIP_Y - 0.05 + bounce * 0.12, 14, dt);
+        pelvis.position.y = currentHipY;
+        pelvis.position.x = THREE.MathUtils.damp(pelvis.position.x, sway * 0.11, 10, dt);
+        dampAngle(pelvis, 'y', sway * 0.28, 10, dt);
+        dampAngle(pelvis, 'z', sway * 0.1, 10, dt);
+
+        dampAngle(torso, 'y', -sway * 0.34, 12, dt);
+        dampAngle(torso, 'x', 0.04 + bounce * 0.06, 12, dt);
+        dampAngle(headPivot, 'y', sway * 0.16, 10, dt);
+        dampAngle(headPivot, 'x', Math.sin(p * 2) * 0.09, 12, dt);
+
+        dampAngle(rightLeg.hip, 'x', Math.max(0, sway) * 0.38, 14, dt);
+        dampAngle(leftLeg.hip, 'x', Math.max(0, -sway) * 0.38, 14, dt);
+        dampAngle(rightLeg.knee, 'x', 0.18 + bounce * 0.28, 14, dt);
+        dampAngle(leftLeg.knee, 'x', 0.18 + (1 - bounce) * 0.22, 14, dt);
+        dampAngle(rightLeg.hip, 'z', -0.06, 10, dt);
+        dampAngle(leftLeg.hip, 'z', 0.06, 10, dt);
+
+        dampAngle(leftArm.shoulder, 'z', 1.15 + Math.sin(p) * 1.15, 14, dt);
+        dampAngle(leftArm.shoulder, 'x', -0.4 + Math.cos(p) * 0.45, 14, dt);
+        dampAngle(leftArm.elbow, 'x', -0.55 - Math.abs(Math.sin(p)) * 0.55, 14, dt);
+        if (torchEnabled) {
+          dampAngle(rightArm.shoulder, 'x', -1.05 + Math.sin(p) * 0.2, 12, dt);
+          dampAngle(rightArm.elbow, 'x', -0.45, 12, dt);
+        } else {
+          dampAngle(rightArm.shoulder, 'z', -1.15 + Math.sin(p) * 1.15, 14, dt);
+          dampAngle(rightArm.shoulder, 'x', -0.4 - Math.cos(p) * 0.45, 14, dt);
+          dampAngle(rightArm.elbow, 'x', -0.55 - Math.abs(Math.cos(p)) * 0.55, 14, dt);
+        }
+      } else if (activePose === 'danceDuo') {
+        // رقصة ثنائية ناعمة متزامنة: تمايل جانبي رومانسي وأذرع مرفوعة للتشابك
+        currentHipY = THREE.MathUtils.damp(currentHipY, STAND_HIP_Y - 0.02 + bounce * 0.055, 10, dt);
+        pelvis.position.y = currentHipY;
+        pelvis.position.x = THREE.MathUtils.damp(pelvis.position.x, sway * 0.14, 9, dt);
+        dampAngle(pelvis, 'y', sway * 0.2, 9, dt);
+        dampAngle(pelvis, 'z', -sway * 0.05, 9, dt);
+
+        dampAngle(torso, 'y', sway * 0.18, 9, dt);
+        dampAngle(torso, 'x', -0.02 + bounce * 0.03, 9, dt);
+        dampAngle(headPivot, 'y', -sway * 0.12, 8, dt);
+        dampAngle(headPivot, 'x', -0.03, 8, dt);
+
+        dampAngle(rightLeg.hip, 'x', -sway * 0.16, 10, dt);
+        dampAngle(leftLeg.hip, 'x', sway * 0.16, 10, dt);
+        dampAngle(rightLeg.knee, 'x', 0.1 + bounce * 0.15, 10, dt);
+        dampAngle(leftLeg.knee, 'x', 0.1 + bounce * 0.15, 10, dt);
+        dampAngle(rightLeg.hip, 'z', -0.08 + sway * 0.05, 10, dt);
+        dampAngle(leftLeg.hip, 'z', 0.08 + sway * 0.05, 10, dt);
+
+        dampAngle(leftArm.shoulder, 'x', -1.05 + Math.sin(p) * 0.14, 10, dt);
+        dampAngle(leftArm.shoulder, 'z', 0.65 + Math.cos(p) * 0.18, 10, dt);
+        dampAngle(leftArm.elbow, 'x', -0.62, 10, dt);
+        if (torchEnabled) {
+          dampAngle(rightArm.shoulder, 'x', -1.05, 10, dt);
+          dampAngle(rightArm.elbow, 'x', -0.45, 10, dt);
+        } else {
+          dampAngle(rightArm.shoulder, 'x', -1.05 - Math.sin(p) * 0.14, 10, dt);
+          dampAngle(rightArm.shoulder, 'z', -0.65 + Math.cos(p) * 0.18, 10, dt);
+          dampAngle(rightArm.elbow, 'x', -0.62, 10, dt);
+        }
+      } else {
+        // رقصة جماعية احتفالية متزامنة مع كل القاعة (Arms high + synchronized hop)
+        currentHipY = THREE.MathUtils.damp(currentHipY, STAND_HIP_Y - 0.04 + bounce * 0.14, 14, dt);
+        pelvis.position.y = currentHipY;
+        pelvis.position.x = THREE.MathUtils.damp(pelvis.position.x, sway * 0.13, 11, dt);
+        dampAngle(pelvis, 'y', sway * 0.24, 11, dt);
+        dampAngle(pelvis, 'z', sway * 0.08, 11, dt);
+
+        dampAngle(torso, 'x', -0.04 + bounce * 0.08, 12, dt);
+        dampAngle(torso, 'y', -sway * 0.26, 12, dt);
+        dampAngle(headPivot, 'x', Math.sin(p * 2) * 0.08, 12, dt);
+        dampAngle(headPivot, 'y', sway * 0.12, 10, dt);
+
+        dampAngle(rightLeg.hip, 'x', sway * 0.22, 14, dt);
+        dampAngle(leftLeg.hip, 'x', -sway * 0.22, 14, dt);
+        dampAngle(rightLeg.knee, 'x', 0.12 + bounce * 0.26, 14, dt);
+        dampAngle(leftLeg.knee, 'x', 0.12 + bounce * 0.26, 14, dt);
+        dampAngle(rightLeg.hip, 'z', -0.09, 10, dt);
+        dampAngle(leftLeg.hip, 'z', 0.09, 10, dt);
+
+        const clapPump = Math.sin(p * 2) * 0.28;
+        dampAngle(leftArm.shoulder, 'z', 2.48 + sway * 0.26, 14, dt);
+        dampAngle(leftArm.shoulder, 'x', -0.22 + clapPump * 0.4, 14, dt);
+        dampAngle(leftArm.elbow, 'z', -0.35 + clapPump * 0.35, 14, dt);
+        if (torchEnabled) {
+          dampAngle(rightArm.shoulder, 'x', -1.25 + clapPump * 0.2, 12, dt);
+          dampAngle(rightArm.elbow, 'x', -0.32, 12, dt);
+        } else {
+          dampAngle(rightArm.shoulder, 'z', -2.48 + sway * 0.26, 14, dt);
+          dampAngle(rightArm.shoulder, 'x', -0.22 + clapPump * 0.4, 14, dt);
+          dampAngle(rightArm.elbow, 'z', 0.35 - clapPump * 0.35, 14, dt);
+        }
+      }
+      return;
     }
 
     if (activePose === 'walk') {
@@ -811,6 +1363,7 @@ export function createHumanAvatar(options = {}) {
   function dispose() {
     nameBadge.texture.dispose();
     bubbleTex.dispose();
+    speakTex.dispose();
     root.traverse((obj) => {
       if (obj.geometry) obj.geometry.dispose();
       if (obj.material) {
@@ -824,6 +1377,9 @@ export function createHumanAvatar(options = {}) {
     root,
     setPose,
     getPose: () => pose,
+    getJumpSeq: () => jumpSeq,
+    setSpeaking,
+    isSpeaking: () => isSpeaking,
     setTorchEnabled,
     isTorchEnabled: () => torchEnabled,
     setTorchPower,

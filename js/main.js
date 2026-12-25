@@ -43,6 +43,7 @@ import {
 } from './firebase.js';
 import {
   allCandlesLit,
+  getEffectiveNowMs,
   getMemoryWingDoors,
   getRemainingCandlesCount,
   getState,
@@ -68,6 +69,7 @@ import {
 import { createChatManager } from './chat.js';
 import { createLudoController } from './ludo.js';
 import { createMultiplayerManager } from './multiplayer.js';
+import { createVoiceChatManager } from './voiceChat.js';
 import { createCorridorZone } from './zones/corridor.js';
 import { createCelebrationHallZone } from './zones/hall.js';
 import { createLobbyZone } from './zones/lobby.js';
@@ -304,6 +306,106 @@ function createPalaceEngine(container) {
   const _ludoCamTarget = new THREE.Vector3(4.9, 4.9, 5.2);
   const _ludoLookAt = new THREE.Vector3(4.9, 0.9, 1.6);
 
+  // عناصر الميكروفون، قائمة الحركات، ودعوة الرقصة الجماعية
+  const btnMicToggle = document.getElementById('btn-mic-toggle');
+  const iconMicOn = document.getElementById('icon-mic-on');
+  const iconMicOff = document.getElementById('icon-mic-off');
+  const labelMicToggle = document.getElementById('label-mic-toggle');
+  const btnEmotesToggle = document.getElementById('btn-emotes-toggle');
+  const emotesMenu = document.getElementById('emotes-menu');
+  const emoteButtons = Array.from(document.querySelectorAll('[data-emote]'));
+  const groupDanceBanner = document.getElementById('group-dance-banner');
+  const groupDanceBannerTitle = document.getElementById('group-dance-banner-title');
+  const btnJoinGroupDance = document.getElementById('btn-join-group-dance');
+  const btnDismissGroupDance = document.getElementById('btn-dismiss-group-dance');
+  let groupDanceBannerTimer = 0;
+
+  function setEmotesMenuOpen(open) {
+    if (!emotesMenu || !btnEmotesToggle) return;
+    emotesMenu.classList.toggle('hidden', !open);
+    btnEmotesToggle.setAttribute('aria-expanded', String(open));
+  }
+
+  function updateMicButtonUI({ enabled = false, speaking = false } = {}) {
+    if (!btnMicToggle) return;
+    btnMicToggle.classList.toggle('is-muted', !enabled);
+    btnMicToggle.classList.toggle('is-unmuted', enabled && !speaking);
+    btnMicToggle.classList.toggle('is-speaking', enabled && speaking);
+    btnMicToggle.setAttribute('aria-pressed', String(enabled));
+    iconMicOn?.classList.toggle('hidden', !enabled);
+    iconMicOff?.classList.toggle('hidden', enabled);
+    if (labelMicToggle) {
+      labelMicToggle.textContent = !enabled
+        ? 'المايك: مكتوم'
+        : speaking
+          ? 'تتحدث الآن...'
+          : 'المايك: مفتوح';
+    }
+    btnMicToggle.title = !enabled
+      ? 'المايك: مكتوم — اضغط للتحدث'
+      : speaking
+        ? 'الميكروفون يلتقط صوتك الآن'
+        : 'المايك: مفتوح — اضغط للكتم';
+  }
+
+  function hideGroupDanceBanner() {
+    if (groupDanceBannerTimer) {
+      clearTimeout(groupDanceBannerTimer);
+      groupDanceBannerTimer = 0;
+    }
+    groupDanceBanner?.classList.add('hidden');
+  }
+
+  function showGroupDanceBanner(invite) {
+    if (!groupDanceBanner || !invite) return;
+    if (groupDanceBannerTitle) {
+      groupDanceBannerTitle.textContent = `دعاك ${invite.senderName} لرقصة جماعية!`;
+    }
+    groupDanceBanner.classList.remove('hidden');
+    if (groupDanceBannerTimer) clearTimeout(groupDanceBannerTimer);
+    groupDanceBannerTimer = window.setTimeout(hideGroupDanceBanner, 18000);
+  }
+
+  function syncActiveEmoteUI(currentPose) {
+    for (const btn of emoteButtons) {
+      btn.classList.toggle('is-active', btn.dataset.emote === currentPose);
+    }
+  }
+
+  const voiceChat = createVoiceChatManager({
+    onMicStateChange: (info) => {
+      updateMicButtonUI(info);
+    },
+    onSpeakingChange: (speaking) => {
+      playerAvatar?.setSpeaking(speaking);
+    },
+    onError: (msg) => {
+      showToast(msg, 'error', 4200);
+    },
+  });
+
+  btnMicToggle?.addEventListener('click', async () => {
+    const res = await voiceChat.toggleMic();
+    if (res?.ok) {
+      showToast(
+        res.enabled ? 'تم فتح الميكروفون — يمكنك التحدث الآن.' : 'تم كتم الميكروفون.',
+        'info',
+        2000
+      );
+    }
+  });
+
+  btnEmotesToggle?.addEventListener('click', () => {
+    const isHidden = emotesMenu?.classList.contains('hidden');
+    setEmotesMenuOpen(Boolean(isHidden));
+  });
+
+  btnJoinGroupDance?.addEventListener('click', () => {
+    hideGroupDanceBanner();
+    triggerDanceGroup(false);
+  });
+  btnDismissGroupDance?.addEventListener('click', hideGroupDanceBanner);
+
   const multiplayer = createMultiplayerManager({
     scene,
     textures,
@@ -319,6 +421,14 @@ function createPalaceEngine(container) {
     onError: (msg) => {
       showToast(msg, 'error', 4200);
     },
+    onGroupDanceInvite: (invite) => {
+      if (!invite || invite.zone !== activeZoneName) return;
+      showGroupDanceBanner(invite);
+      showToast(`دعاك ${invite.senderName} لرقصة جماعية!`, 'info', 3500);
+    },
+    onPresencePeersChange: (uids) => {
+      voiceChat.syncPeers(uids);
+    },
   });
   multiplayer.setSeatsLookup((seatId) => hallZone?.getSeatById(seatId) || null);
 
@@ -332,24 +442,57 @@ function createPalaceEngine(container) {
   const btnHallChatSend = document.getElementById('btn-hall-chat-send');
   const chatUnreadBadge = document.getElementById('chat-unread-badge');
   let unreadChatCount = 0;
+  let chatInitializedVisible = false;
+
+  function setChatExpanded(expanded) {
+    if (!hallChatPanel || !btnChatToggle) return;
+    hallChatPanel.classList.toggle('hidden', !expanded);
+    btnChatToggle.classList.toggle('hidden', expanded);
+    btnChatToggle.setAttribute('aria-expanded', String(expanded));
+    btnChatClose?.setAttribute('aria-expanded', String(expanded));
+    if (expanded) {
+      unreadChatCount = 0;
+      chatUnreadBadge?.classList.add('hidden');
+      if (hallChatMessages) hallChatMessages.scrollTop = hallChatMessages.scrollHeight;
+    }
+  }
+
+  function resizeChatInput() {
+    if (!hallChatInput) return;
+    hallChatInput.style.height = 'auto';
+    const minH = window.innerHeight <= 540 ? 46 : 58;
+    const nextHeight = Math.min(120, Math.max(minH, hallChatInput.scrollHeight));
+    hallChatInput.style.height = `${nextHeight}px`;
+  }
 
   function appendChatRow(msg) {
     if (!hallChatMessages) return;
+    hallChatMessages.querySelector('.chat-empty-hint')?.remove();
+    const st = getState();
+    const isSelf = Boolean(st.user && msg.uid === st.user.uid);
+
     const row = document.createElement('div');
-    row.className = `chat-msg-row${msg.kind === 'emoji' ? ' is-emoji' : ''}`;
+    row.className = `chat-msg-row${msg.kind === 'emoji' ? ' is-emoji' : ''}${isSelf ? ' is-self' : ''}`;
+
+    const header = document.createElement('div');
+    header.className = 'chat-msg-header';
     const dot = document.createElement('span');
     dot.className = 'chat-msg-dot';
     dot.style.backgroundColor = msg.senderColor || '#c29136';
-    const body = document.createElement('div');
     const nameEl = document.createElement('strong');
-    nameEl.textContent = `${msg.senderName}: `;
-    const textEl = document.createElement('span');
+    nameEl.className = 'chat-msg-sender';
+    nameEl.setAttribute('dir', 'auto');
+    nameEl.textContent = msg.senderName || 'صديق';
+    header.appendChild(dot);
+    header.appendChild(nameEl);
+
+    const textEl = document.createElement('div');
     textEl.className = 'chat-msg-text';
+    textEl.setAttribute('dir', 'auto');
     textEl.textContent = msg.text;
-    body.appendChild(nameEl);
-    body.appendChild(textEl);
-    row.appendChild(dot);
-    row.appendChild(body);
+
+    row.appendChild(header);
+    row.appendChild(textEl);
     hallChatMessages.appendChild(row);
     while (hallChatMessages.children.length > 40) {
       hallChatMessages.firstElementChild?.remove();
@@ -417,24 +560,27 @@ function createPalaceEngine(container) {
   });
 
   btnChatToggle?.addEventListener('click', () => {
-    const isHidden = hallChatPanel?.classList.toggle('hidden');
-    if (!isHidden) {
-      unreadChatCount = 0;
-      chatUnreadBadge?.classList.add('hidden');
-      if (hallChatMessages) hallChatMessages.scrollTop = hallChatMessages.scrollHeight;
-    }
+    setChatExpanded(true);
+    hallChatInput?.focus();
   });
   btnChatClose?.addEventListener('click', () => {
-    hallChatPanel?.classList.add('hidden');
+    setChatExpanded(false);
   });
   const submitHallChat = () => {
     if (!hallChatInput) return;
     const res = handleSendChat(hallChatInput.value);
-    if (res?.ok) hallChatInput.value = '';
+    if (res?.ok) {
+      hallChatInput.value = '';
+      resizeChatInput();
+    }
   };
   btnHallChatSend?.addEventListener('click', submitHallChat);
+  hallChatInput?.addEventListener('input', resizeChatInput);
   hallChatInput?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') submitHallChat();
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      submitHallChat();
+    }
   });
   hallChatWidget?.querySelectorAll('[data-quick-emoji]')?.forEach((btn) => {
     btn.addEventListener('click', () => handleSendEmoji(btn.dataset.quickEmoji));
@@ -1426,8 +1572,6 @@ function createPalaceEngine(container) {
     if (activeModalId) closeModal(activeModalId);
     ludoController?.close();
     ludoFocusActive = false;
-    hallChatWidget?.classList.add('hidden');
-    hallChatPanel?.classList.add('hidden');
     if (seatedBench) standUpFromBench();
     stopHallMusic();
     hideAllZones();
@@ -1764,6 +1908,12 @@ function createPalaceEngine(container) {
   }
 
   // ==================== حركات الأفاتار والتفاعل السياقي ====================
+  function clearBenchIfNeeded() {
+    if (seatedBench) {
+      standUpFromBench();
+    }
+  }
+
   function triggerWave() {
     if (!playerAvatar) return;
     if (playerAvatar.getPose() === 'sit') {
@@ -1771,6 +1921,104 @@ function createPalaceEngine(container) {
     }
     playerAvatar.setPose('wave');
     playerAvatar.showBubble('أهلاً', 2.4);
+    syncActiveEmoteUI('wave');
+  }
+
+  function triggerSitGround() {
+    if (!playerAvatar) return;
+    if (playerAvatar.getPose() === 'sitGround') {
+      playerAvatar.setPose('idle');
+      syncActiveEmoteUI('idle');
+      return;
+    }
+    clearBenchIfNeeded();
+    playerAvatar.setPose('sitGround');
+    syncActiveEmoteUI('sitGround');
+  }
+
+  function triggerJump() {
+    if (!playerAvatar) return;
+    if (playerAvatar.getPose() === 'sit') {
+      seatedBench = null;
+    }
+    playerAvatar.setPose('jump', { forceRestart: true });
+    syncActiveEmoteUI('jump');
+  }
+
+  function triggerDanceSolo() {
+    if (!playerAvatar) return;
+    if (playerAvatar.getPose() === 'danceSolo') {
+      playerAvatar.setPose('idle');
+      syncActiveEmoteUI('idle');
+      return;
+    }
+    clearBenchIfNeeded();
+    playerAvatar.setPose('danceSolo');
+    playerAvatar.showBubble('رقصة فردية', 2.2);
+    syncActiveEmoteUI('danceSolo');
+  }
+
+  function triggerDanceDuo() {
+    if (!playerAvatar) return;
+    if (playerAvatar.getPose() === 'danceDuo') {
+      playerAvatar.setPose('idle');
+      syncActiveEmoteUI('idle');
+      return;
+    }
+    clearBenchIfNeeded();
+    const remotes = multiplayer.getRemotePlayersInZone(activeZoneName);
+    let nearest = null;
+    let bestDist = 5.0;
+    for (const r of remotes) {
+      const d = Math.hypot(r.x - playerAvatar.root.position.x, r.z - playerAvatar.root.position.z);
+      if (d < bestDist) {
+        bestDist = d;
+        nearest = r;
+      }
+    }
+    if (nearest) {
+      const angle = Math.atan2(
+        nearest.x - playerAvatar.root.position.x,
+        nearest.z - playerAvatar.root.position.z
+      );
+      playerAvatar.root.rotation.y = angle;
+      showToast(`رقصة ثنائية مع ${nearest.displayName}!`, 'success', 2800);
+    } else {
+      showToast('رقصة ثنائية! اقترب من صديق ليشاركك الإيقاع.', 'info', 2800);
+    }
+    playerAvatar.setPose('danceDuo');
+    playerAvatar.showBubble('رقصة ثنائية', 2.5);
+    syncActiveEmoteUI('danceDuo');
+  }
+
+  function triggerDanceGroup(shouldBroadcast = true) {
+    if (!playerAvatar) return;
+    if (shouldBroadcast && playerAvatar.getPose() === 'danceGroup') {
+      playerAvatar.setPose('idle');
+      syncActiveEmoteUI('idle');
+      return;
+    }
+    clearBenchIfNeeded();
+    playerAvatar.setPose('danceGroup');
+    playerAvatar.showBubble('رقصة جماعية!', 2.8);
+    syncActiveEmoteUI('danceGroup');
+    hideGroupDanceBanner();
+    if (shouldBroadcast) {
+      const st = getState();
+      multiplayer.broadcastGroupDance(activeZoneName, st.profile?.displayName || st.user?.displayName || 'صديق');
+      showToast('تم إرسال دعوة الرقصة الجماعية للجميع!', 'success', 2800);
+    }
+  }
+
+  for (const btn of emoteButtons) {
+    btn.addEventListener('click', () => {
+      const em = btn.dataset.emote;
+      if (em === 'sitGround') triggerSitGround();
+      else if (em === 'jump') triggerJump();
+      else if (em === 'danceSolo') triggerDanceSolo();
+      else if (em === 'danceDuo') triggerDanceDuo();
+      else if (em === 'danceGroup') triggerDanceGroup(true);
+    });
   }
 
   function triggerToggleTorch() {
@@ -2002,7 +2250,11 @@ function createPalaceEngine(container) {
       }
       stopHallMusic();
       ludoController?.close();
+      chatInitializedVisible = false;
+      setChatExpanded(false);
+      hideGroupDanceBanner();
       hallChatWidget?.classList.add('hidden');
+      voiceChat.stop();
       chatManager.stop();
       multiplayer.stop();
       if (hallZone) {
@@ -2019,18 +2271,21 @@ function createPalaceEngine(container) {
       return;
     }
 
-    const key = `${state.user.uid}|${state.profile.displayName}|${state.profile.avatarColor}|${state.user.role}`;
+    const effectiveRole = state.profile.role || state.user.role || 'visitor';
+    const key = `${state.user.uid}|${state.profile.displayName}|${state.profile.avatarColor}|${effectiveRole}|${state.profile.avatarStyle || ''}|${state.profile.gender || ''}`;
     if (key !== activePlayerKey) {
       if (playerAvatar) {
         scene.remove(playerAvatar.root);
         playerAvatar.dispose();
       }
       activePlayerKey = key;
-      const defaultTorch = state.user.role === 'asmaa';
+      const defaultTorch = effectiveRole === 'asmaa';
       playerAvatar = createHumanAvatar({
         displayName: state.profile.displayName,
-        role: state.user.role,
+        role: effectiveRole,
         avatarColor: state.profile.avatarColor,
+        avatarStyle: state.profile.avatarStyle || '',
+        gender: state.profile.gender || '',
         textures,
         withTorch: defaultTorch,
       });
@@ -2041,8 +2296,19 @@ function createPalaceEngine(container) {
       controls.setYaw(0);
       setTorchButtonState(defaultTorch);
       seatedBench = null;
-      multiplayer.start(state.user, state.profile);
-      chatManager.start(state.user, state.profile);
+      const syncedUser = { ...state.user, role: effectiveRole };
+      multiplayer.start(syncedUser, { ...state.profile, role: effectiveRole });
+      chatManager.start(syncedUser, { ...state.profile, role: effectiveRole });
+      voiceChat.start(syncedUser.uid);
+    }
+
+    if (hallChatWidget) {
+      hallChatWidget.classList.remove('hidden');
+      if (!chatInitializedVisible) {
+        chatInitializedVisible = true;
+        const shouldAutoExpand = window.innerWidth > 768 && window.innerHeight > 540;
+        setChatExpanded(shouldAutoExpand);
+      }
     }
 
     controls.setEnabled(!activeModalId);
@@ -2180,29 +2446,39 @@ function createPalaceEngine(container) {
     }
 
     if (playerAvatar && st.user && !st.needsOnboarding) {
+      const syncBeatSec = getEffectiveNowMs() / 1000;
       const res = controls.update(dt, playerAvatar.root, playerAvatar, activeZoneObj);
-      playerAvatar.update(dt, res.moveSpeed);
+      playerAvatar.update(dt, res.moveSpeed, syncBeatSec);
       currentInteractable = res.nearestInteractable;
 
-      // مزامنة موقع وحالة اللاعب المحلي مع الأونلاين كل ~170ms عند الحركة فقط
-      const animState =
-        seatedBench
-          ? 'sit'
-          : playerAvatar.getPose() === 'wave'
-            ? 'wave'
-            : res.moveSpeed > 0.12
-              ? 'walk'
-              : 'idle';
+      const curPose = playerAvatar.getPose();
+      syncActiveEmoteUI(curPose);
+
+      // مزامنة موقع وحالة اللاعب المحلي مع الأونلاين كل ~170ms عند الحركة أو تغيّر الوضعية أو الصوت
+      const animState = seatedBench
+        ? 'sit'
+        : curPose === 'sitGround' ||
+            curPose === 'wave' ||
+            curPose === 'jump' ||
+            curPose === 'danceSolo' ||
+            curPose === 'danceDuo' ||
+            curPose === 'danceGroup'
+          ? curPose
+          : res.moveSpeed > 0.12
+            ? 'walk'
+            : 'idle';
       multiplayer.sendSnapshot({
         x: playerAvatar.root.position.x,
         y: playerAvatar.root.position.y,
         z: playerAvatar.root.position.z,
         yaw: playerAvatar.root.rotation.y,
         animState,
+        jumpSeq: playerAvatar.getJumpSeq(),
+        isSpeaking: voiceChat.isSpeaking(),
         zone: activeZoneName,
         seatId: seatedBench?.seatId || '',
       });
-      multiplayer.updateRemoteAvatars(dt, activeZoneName);
+      multiplayer.updateRemoteAvatars(dt, activeZoneName, syncBeatSec);
 
       if (activeZoneName === 'corridor' && corridorZone) {
         corridorZone.update(
@@ -2321,8 +2597,10 @@ function createPalaceEngine(container) {
     }
     stopHallMusic();
     ludoController?.dispose();
+    voiceChat.dispose();
     chatManager.dispose();
     multiplayer.dispose();
+    hideGroupDanceBanner();
     if (hallZone) {
       hallZone.dispose();
       hallZone = null;
@@ -2418,13 +2696,16 @@ async function bootstrap() {
       try {
         const saved = await saveUserProfile(currentUser, profileDraft);
         setState({
+          user: { ...currentUser, role: saved.role },
           profile: saved,
           needsOnboarding: false,
           currentZone: 'lobby',
           dockCollapsed: true,
         });
         showToast(
-          `أهلاً بك في قصر أسماء يا ${saved.displayName}. يمكنك دخول «غرفتي» أو التجوّل نحو الأبواب.`,
+          saved.role === 'asmaa'
+            ? `أهلاً بكِ يا ${saved.displayName} - صاحبة الحفلة! يمكنكِ التجوّل نحو الأبواب أو القاعة.`
+            : `أهلاً بك في قصر أسماء يا ${saved.displayName}. يمكنك دخول «غرفتي» أو التجوّل نحو الأبواب.`,
           'success',
           3600
         );
@@ -2515,10 +2796,11 @@ async function bootstrap() {
 
     const existingProfile = await getUserProfile(authUser.uid);
     if (existingProfile && existingProfile.onboardingDone) {
+      const effectiveRole = existingProfile.role || authUser.role || 'visitor';
       setState({
         authReady: true,
-        user: authUser,
-        profile: existingProfile,
+        user: { ...authUser, role: effectiveRole },
+        profile: { ...existingProfile, role: effectiveRole },
         needsOnboarding: false,
         currentZone: 'lobby',
         dockCollapsed: true,

@@ -34,6 +34,8 @@ export function createMultiplayerManager(options = {}) {
     onCountChange = () => {},
     onStatusChange = () => {},
     onError = () => {},
+    onGroupDanceInvite = () => {},
+    onPresencePeersChange = () => {},
   } = options;
 
   const SYNC_INTERVAL_MS = MULTIPLAYER_CONFIG.syncIntervalMs || 170;
@@ -56,8 +58,12 @@ export function createMultiplayerManager(options = {}) {
   let rtdbPresenceRef = null;
   let rtdbSelfRef = null;
   let rtdbConnectedRef = null;
+  let rtdbGroupDanceRef = null;
   let rtdbUnsub = null;
   let rtdbConnectedUnsub = null;
+  let rtdbGroupDanceUnsub = null;
+  let lastGroupDanceStartedAt = 0;
+  let lastPeerUidsKey = '';
 
   // مراجع Mock BroadcastChannel (فقط إذا USE_MOCK = true)
   let channel = null;
@@ -115,6 +121,17 @@ export function createMultiplayerManager(options = {}) {
     if (c !== lastReportedCount) {
       lastReportedCount = c;
       onCountChange(c);
+    }
+    const uids = [];
+    for (const entry of remotePlayers.values()) {
+      const uid = entry.data?.uid;
+      if (uid && uid !== localUser?.uid) uids.push(uid);
+    }
+    uids.sort();
+    const key = uids.join(',');
+    if (key !== lastPeerUidsKey) {
+      lastPeerUidsKey = key;
+      onPresencePeersChange(uids);
     }
   }
 
@@ -176,6 +193,9 @@ export function createMultiplayerManager(options = {}) {
     const nextName = String(payload.displayName || 'صديق').slice(0, 24);
     const nextRole = String(payload.role || 'visitor');
     const nextColor = String(payload.avatarColor || '#2c7a7b');
+    const nextStyle = String(payload.avatarStyle || '');
+    const nextGender = String(payload.gender || '');
+    const nextVisualKey = `${nextName}|${nextRole}|${nextColor}|${nextStyle}|${nextGender}`;
 
     if (!entry) {
       if (remotePlayers.size >= MAX_REMOTE_PLAYERS) return;
@@ -183,6 +203,8 @@ export function createMultiplayerManager(options = {}) {
         displayName: nextName,
         role: nextRole,
         avatarColor: nextColor,
+        avatarStyle: nextStyle,
+        gender: nextGender,
         textures,
         withTorch: nextRole === 'asmaa' && nextZone === 'corridor',
       });
@@ -194,6 +216,7 @@ export function createMultiplayerManager(options = {}) {
       entry = {
         key,
         avatar,
+        visualKey: nextVisualKey,
         data: payload,
         curX: nextX,
         curY: nextY,
@@ -204,23 +227,52 @@ export function createMultiplayerManager(options = {}) {
         targetZ: nextZ,
         targetYaw: nextYaw,
         animState: nextAnim,
+        jumpSeq: Number(payload.jumpSeq || 0),
+        isSpeaking: Boolean(payload.isSpeaking),
         seatId: nextSeatId,
         zone: nextZone,
         lastSeen,
       };
       remotePlayers.set(key, entry);
     } else {
+      if (entry.visualKey !== nextVisualKey) {
+        disposeRemoteEntry(entry);
+        const rebuilt = createHumanAvatar({
+          displayName: nextName,
+          role: nextRole,
+          avatarColor: nextColor,
+          avatarStyle: nextStyle,
+          gender: nextGender,
+          textures,
+          withTorch: nextRole === 'asmaa' && nextZone === 'corridor',
+        });
+        rebuilt.root.position.set(entry.curX, entry.curY, entry.curZ);
+        rebuilt.root.rotation.y = entry.curYaw;
+        rebuilt.root.visible = nextZone === lastZoneRef;
+        scene?.add(rebuilt.root);
+        entry.avatar = rebuilt;
+        entry.visualKey = nextVisualKey;
+      }
       entry.data = payload;
       entry.targetX = nextX;
       entry.targetY = nextY;
       entry.targetZ = nextZ;
       entry.targetYaw = nextYaw;
       entry.animState = nextAnim;
+      const incomingJumpSeq = Number(payload.jumpSeq || 0);
+      if (nextAnim === 'jump' && incomingJumpSeq !== entry.jumpSeq) {
+        entry.jumpSeq = incomingJumpSeq;
+        entry.avatar?.setPose('jump', { forceRestart: true });
+      } else {
+        entry.jumpSeq = incomingJumpSeq;
+      }
+      entry.isSpeaking = Boolean(payload.isSpeaking);
       entry.seatId = nextSeatId;
       entry.zone = nextZone;
       entry.lastSeen = lastSeen;
       if (entry.avatar) {
         entry.avatar.setTorchEnabled(nextRole === 'asmaa' && nextZone === 'corridor');
+        entry.avatar.setSpeaking(entry.isSpeaking);
       }
     }
 
@@ -266,7 +318,9 @@ export function createMultiplayerManager(options = {}) {
     return {
       uid: localUser.uid,
       displayName: String(localProfile.displayName || localUser.displayName || 'صديق').slice(0, 24),
-      role: localUser.role || 'visitor',
+      role: localProfile.role || localUser.role || 'visitor',
+      gender: localProfile.gender || '',
+      avatarStyle: localProfile.avatarStyle || '',
       avatarColor: localProfile.avatarColor || '#2c7a7b',
       zone: snap?.zone || lastZoneRef || 'lobby',
       x: Number(((snap?.x) || 0).toFixed(2)),
@@ -274,6 +328,8 @@ export function createMultiplayerManager(options = {}) {
       z: Number(((snap?.z) || 0).toFixed(2)),
       yaw: Number(((snap?.yaw) || Math.PI).toFixed(2)),
       animState: snap?.animState || 'idle',
+      jumpSeq: Number(snap?.jumpSeq || 0),
+      isSpeaking: Boolean(snap?.isSpeaking),
       seatId: snap?.seatId || '',
       lastSeen: serverTs,
     };
@@ -391,11 +447,16 @@ export function createMultiplayerManager(options = {}) {
     if (rtdbConnectedUnsub && rtdbConnectedRef && offFn) {
       try { offFn(rtdbConnectedRef, 'value', rtdbConnectedUnsub); } catch { /* ignore */ }
     }
+    if (rtdbGroupDanceUnsub && rtdbGroupDanceRef && offFn) {
+      try { offFn(rtdbGroupDanceRef, 'value', rtdbGroupDanceUnsub); } catch { /* ignore */ }
+    }
     rtdbUnsub = null;
     rtdbConnectedUnsub = null;
+    rtdbGroupDanceUnsub = null;
     rtdbPresenceRef = null;
     rtdbSelfRef = null;
     rtdbConnectedRef = null;
+    rtdbGroupDanceRef = null;
     rtdbConnected = false;
 
     if (channel) {
@@ -475,6 +536,31 @@ export function createMultiplayerManager(options = {}) {
         const msg = formatFirebaseError(err, 'تعذّرت قراءة قائمة المتصلين (presence)');
         onError(msg);
         onStatusChange({ mode: 'error', transport: 'rtdb' });
+      });
+
+      // الاستماع لدعوات الرقصة الجماعية المتزامنة
+      rtdbGroupDanceRef = ref(fbInfo.rtdb, 'worldEvents/groupDance');
+      rtdbGroupDanceUnsub = (snap) => {
+        if (offlineMode || !started) return;
+        const val = snap?.val?.();
+        if (!val || !val.startedAt) return;
+        const startedAt = Number(val.startedAt || 0);
+        const expiresAt = Number(val.expiresAt || 0);
+        const now = getServerNowMs();
+        if (startedAt <= lastGroupDanceStartedAt) return;
+        if (expiresAt > 0 && now > expiresAt) return;
+        lastGroupDanceStartedAt = startedAt;
+        if (val.senderUid && val.senderUid === localUser?.uid) return;
+        onGroupDanceInvite({
+          senderUid: String(val.senderUid || ''),
+          senderName: String(val.senderName || 'صديق'),
+          zone: String(val.zone || 'lobby'),
+          startedAt,
+          expiresAt,
+        });
+      };
+      onValue(rtdbGroupDanceRef, rtdbGroupDanceUnsub, () => {
+        // rules may not yet be republished; ignore softly
       });
 
       staleTimerId = window.setInterval(pruneStaleRemotes, 4000);
@@ -578,11 +664,13 @@ export function createMultiplayerManager(options = {}) {
     const z = Number((snap.z || 0).toFixed(2));
     const yaw = Number((snap.yaw || 0).toFixed(2));
     const animState = snap.animState || 'idle';
+    const jumpSeq = Number(snap.jumpSeq || 0);
+    const isSpeaking = Boolean(snap.isSpeaking);
     const zone = snap.zone || 'lobby';
     const seatId = snap.seatId || '';
     lastZoneRef = zone;
 
-    const sig = `${x}|${y}|${z}|${yaw}|${animState}|${zone}|${seatId}`;
+    const sig = `${x}|${y}|${z}|${yaw}|${animState}|${jumpSeq}|${isSpeaking ? 1 : 0}|${zone}|${seatId}`;
     const movedOrChanged = sig !== lastSentSignature;
     const dueForHeartbeat = now - lastHeartbeatTs >= HEARTBEAT_MS;
 
@@ -595,9 +683,9 @@ export function createMultiplayerManager(options = {}) {
 
     if (transportMode === 'rtdb') {
       if (!rtdbConnected) return;
-      writeRtdbSelf({ x, y, z, yaw, animState, zone, seatId }, false);
+      writeRtdbSelf({ x, y, z, yaw, animState, jumpSeq, isSpeaking, zone, seatId }, false);
     } else if (USE_MOCK) {
-      const payload = buildPayload({ x, y, z, yaw, animState, zone, seatId }, false);
+      const payload = buildPayload({ x, y, z, yaw, animState, jumpSeq, isSpeaking, zone, seatId }, false);
       writeMockSelf(payload);
       presenceLastSeenMap.set(localKey, Date.now());
       channel?.postMessage({ type: 'presence', key: localKey, payload });
@@ -608,7 +696,7 @@ export function createMultiplayerManager(options = {}) {
   /**
    * تحديث وتحريك الأصحاب عن بُعد بـ Interpolation سلس ومطابقة دقيقة لوضعية الجلوس على الكراسي
    */
-  function updateRemoteAvatars(dt, localZone) {
+  function updateRemoteAvatars(dt, localZone, syncBeatSec = null) {
     lastZoneRef = localZone;
     if (offlineMode) return;
 
@@ -634,13 +722,15 @@ export function createMultiplayerManager(options = {}) {
         entry.curYaw += diff * (1 - Math.exp(-10 * dt));
       }
 
+      av.setSpeaking(Boolean(entry.isSpeaking));
+
       if (entry.animState === 'sit' && entry.seatId) {
         const seatMeta = seatsLookupFn(entry.seatId);
         if (seatMeta) {
           av.root.position.copy(seatMeta.seatPos);
           av.root.rotation.y = seatMeta.seatYaw;
           av.setPose('sit', { seatY: seatMeta.seatY });
-          av.update(dt, 0);
+          av.update(dt, 0, syncBeatSec);
           continue;
         }
       }
@@ -649,16 +739,62 @@ export function createMultiplayerManager(options = {}) {
       av.root.rotation.y = entry.curYaw;
 
       const approxSpeed = entry.animState === 'walk' || dist > 0.14 ? 2.4 : 0;
+      const curAvPose = av.getPose();
       if (entry.animState === 'sit') {
         av.setPose('sit', { seatY: 0.48 });
+      } else if (entry.animState === 'sitGround') {
+        av.setPose('sitGround');
       } else if (entry.animState === 'wave') {
         av.setPose('wave');
-      } else if (av.getPose() !== 'idle') {
+      } else if (entry.animState === 'danceSolo') {
+        av.setPose('danceSolo');
+      } else if (entry.animState === 'danceDuo') {
+        av.setPose('danceDuo');
+      } else if (entry.animState === 'danceGroup') {
+        av.setPose('danceGroup');
+      } else if (entry.animState === 'jump') {
+        if (curAvPose !== 'jump') av.setPose('jump');
+      } else if (curAvPose !== 'idle' && curAvPose !== 'jump') {
         av.setPose('idle');
       }
 
-      av.update(dt, approxSpeed);
+      av.update(dt, approxSpeed, syncBeatSec);
     }
+  }
+
+  function broadcastGroupDance(zone, senderName) {
+    if (!started || offlineMode || !localUser) return;
+    const fbInfo = getFirebaseInternals();
+    if (fbInfo.mode !== 'firebase' || !fbInfo.rtdb || !fbInfo.modules?.rtdbMod?.set) return;
+    const { ref, set } = fbInfo.modules.rtdbMod;
+    const now = getServerNowMs();
+    lastGroupDanceStartedAt = now;
+    set(ref(fbInfo.rtdb, 'worldEvents/groupDance'), {
+      senderUid: localUser.uid,
+      senderName: String(senderName || localProfile?.displayName || 'صديق').slice(0, 28),
+      zone: String(zone || lastZoneRef || 'lobby'),
+      startedAt: now,
+      expiresAt: now + 35000,
+    }).catch((err) => {
+      console.warn('[MP RTDB] groupDance broadcast warning:', err?.code || err);
+    });
+  }
+
+  function getRemotePlayersInZone(zone) {
+    const list = [];
+    for (const entry of remotePlayers.values()) {
+      if (entry.zone === zone && entry.avatar) {
+        list.push({
+          uid: entry.data?.uid || entry.key,
+          displayName: entry.data?.displayName || 'صديق',
+          x: entry.curX,
+          y: entry.curY,
+          z: entry.curZ,
+          animState: entry.animState,
+        });
+      }
+    }
+    return list;
   }
 
   function showRemoteBubble(uid, text, durationSec = 4.0) {
@@ -684,6 +820,8 @@ export function createMultiplayerManager(options = {}) {
     setSeatsLookup,
     sendSnapshot,
     updateRemoteAvatars,
+    broadcastGroupDance,
+    getRemotePlayersInZone,
     showRemoteBubble,
     dispose,
   };

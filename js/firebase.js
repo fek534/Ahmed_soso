@@ -672,6 +672,13 @@ export async function signOutUser() {
 export async function getUserProfile(uid) {
   if (!uid) return null;
 
+  const normalizeLoadedRole = (email, savedRole) => {
+    const emailRole = resolveRoleByEmail(email);
+    if (emailRole === 'admin') return 'admin';
+    if (savedRole === 'asmaa' || savedRole === 'visitor') return savedRole;
+    return emailRole;
+  };
+
   if (activeMode === 'firebase' && fb.db && fb.modules?.fsMod) {
     const { doc, getDoc } = fb.modules.fsMod;
     try {
@@ -682,7 +689,7 @@ export async function getUserProfile(uid) {
       return {
         ...data,
         uid,
-        role: resolveRoleByEmail(verifiedEmail),
+        role: normalizeLoadedRole(verifiedEmail, data.role),
       };
     } catch (err) {
       console.error('[Firestore] getUserProfile error:', err);
@@ -692,11 +699,11 @@ export async function getUserProfile(uid) {
 
   const fromIdb = await idbGet('profiles', uid);
   if (fromIdb) {
-    return { ...fromIdb, role: resolveRoleByEmail(fromIdb.email) };
+    return { ...fromIdb, role: normalizeLoadedRole(fromIdb.email, fromIdb.role) };
   }
   const map = readLocalProfiles();
   if (map[uid]) {
-    return { ...map[uid], role: resolveRoleByEmail(map[uid].email) };
+    return { ...map[uid], role: normalizeLoadedRole(map[uid].email, map[uid].role) };
   }
   return null;
 }
@@ -704,8 +711,40 @@ export async function getUserProfile(uid) {
 export async function saveUserProfile(user, profileInput) {
   if (!user?.uid) throw new Error('لا يوجد مستخدم مسجل حالياً.');
 
-  const enforcedRole = resolveRoleByEmail(user.email);
-  const cleanName = String(profileInput.displayName || '').trim().slice(0, 28);
+  const emailRole = resolveRoleByEmail(user.email);
+  const chosenRole =
+    emailRole === 'admin'
+      ? 'admin'
+      : profileInput.role === 'asmaa'
+        ? 'asmaa'
+        : 'visitor';
+  const gender =
+    chosenRole === 'asmaa'
+      ? 'female'
+      : profileInput.gender === 'female'
+        ? 'female'
+        : 'male';
+  const allowedStyles = new Set([
+    'asmaa_crown_gown',
+    'asmaa_ribbon_dress',
+    'male_classic',
+    'male_casual',
+    'female_modest_hijab',
+    'female_chic_ponytail',
+  ]);
+  const fallbackStyle =
+    chosenRole === 'asmaa'
+      ? 'asmaa_crown_gown'
+      : gender === 'female'
+        ? 'female_modest_hijab'
+        : 'male_classic';
+  const avatarStyle = allowedStyles.has(profileInput.avatarStyle)
+    ? profileInput.avatarStyle
+    : fallbackStyle;
+
+  const cleanName = String(profileInput.displayName || (chosenRole === 'asmaa' ? 'أسماء' : ''))
+    .trim()
+    .slice(0, 28);
   if (!cleanName) throw new Error('يرجى إدخال اسم العرض.');
 
   const safeAvatarPhoto =
@@ -717,9 +756,11 @@ export async function saveUserProfile(user, profileInput) {
     uid: user.uid,
     email: user.email || '',
     displayName: cleanName,
-    avatarColor: String(profileInput.avatarColor || '#c29136'),
+    avatarColor: String(profileInput.avatarColor || '#c29136').slice(0, 16),
     avatarPhoto: safeAvatarPhoto,
-    role: enforcedRole,
+    role: chosenRole,
+    gender,
+    avatarStyle,
     onboardingDone: true,
     updatedAt: Date.now(),
   };

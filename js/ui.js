@@ -5,6 +5,8 @@
 
 import {
   AVATAR_COLORS,
+  getAvatarStylesForSelection,
+  getDefaultAvatarStyle,
   PREVIEW_MODES,
   ROLE_LABELS,
   UI_TEXT,
@@ -48,9 +50,14 @@ let handlers = {
   onToggleOfflineClick: () => {},
 };
 
-// حالة نموذج تجهيز الحساب عند أول دخول
+// حالة نموذج تجهيز الحساب والخطوات عند أول دخول
 let draftAvatarColor = AVATAR_COLORS[0].hex;
 let draftAvatarPhoto = '';
+let draftRole = 'visitor'; // 'asmaa' | 'visitor' | 'admin'
+let draftGender = 'male'; // 'male' | 'female'
+let draftAvatarStyle = 'male_classic';
+let onboardingStep = 'role'; // 'role' | 'gender' | 'avatar'
+let isAdminOnboarding = false;
 
 // مراجع عناصر بطاقات الأبواب للتحديث السريع بدون إعادة بناء DOM كل ثانية
 let doorCardRefs = new Map();
@@ -116,7 +123,19 @@ function cacheDom() {
     backendModeCaption: qs('backend-mode-caption'),
 
     onboardingModal: qs('onboarding-modal'),
+    onboardingTitle: qs('onboarding-title'),
+    onboardingSubtitle: qs('onboarding-subtitle'),
+    onboardingStepRole: qs('onboarding-step-role'),
+    onboardingStepGender: qs('onboarding-step-gender'),
     onboardingForm: qs('onboarding-form'),
+    btnChooseRoleAsmaa: qs('btn-choose-role-asmaa'),
+    btnChooseRoleVisitor: qs('btn-choose-role-visitor'),
+    btnChooseGenderMale: qs('btn-choose-gender-male'),
+    btnChooseGenderFemale: qs('btn-choose-gender-female'),
+    btnOnboardingBackRole: qs('btn-onboarding-back-role'),
+    btnOnboardingBackPrev: qs('btn-onboarding-back-prev'),
+    avatarStyleSectionLabel: qs('avatar-style-section-label'),
+    avatarStylePicker: qs('avatar-style-picker'),
     onboardingAvatarPreview: qs('onboarding-avatar-preview'),
     onboardingPhotoInput: qs('onboarding-photo-input'),
     btnClearAvatarPhoto: qs('btn-clear-avatar-photo'),
@@ -207,9 +226,165 @@ function buildAvatarColorSwatches() {
         el.setAttribute('aria-checked', String(isSel));
       }
       refreshOnboardingAvatarPreview();
+      renderAvatarStyleCards();
     });
 
     dom.avatarColorPicker.appendChild(btn);
+  }
+}
+
+function getAvatarStyleSvg(styleId, color = '#c29136') {
+  switch (styleId) {
+    case 'asmaa_crown_gown':
+      return `<svg viewBox="0 0 64 76" width="60" height="72" fill="none">
+        <path d="M22 14L19 6L27 11L32 3L37 11L45 6L42 14H22Z" fill="#d9a841" stroke="#5d3f0d" stroke-width="1.6"/>
+        <circle cx="32" cy="21" r="8" fill="#f2c8a8" stroke="#8c6218" stroke-width="1.2"/>
+        <path d="M24 18C24 13 40 13 40 18V27C37 26 27 26 24 27V18Z" fill="#2d1d15" opacity="0.22"/>
+        <path d="M22 30H42L51 68H13L22 30Z" fill="${color}" stroke="#5d3f0d" stroke-width="1.6"/>
+        <rect x="21" y="38" width="22" height="4" rx="2" fill="#8a2c3b"/>
+        <path d="M15 64H49" stroke="#e3b857" stroke-width="2.5"/>
+      </svg>`;
+    case 'asmaa_ribbon_dress':
+      return `<svg viewBox="0 0 64 76" width="60" height="72" fill="none">
+        <path d="M26 12C22 9 21 15 26 15M38 12C42 9 43 15 38 15" fill="#f3dfb6" stroke="#8c6218" stroke-width="1.4"/>
+        <circle cx="32" cy="21" r="8" fill="#f2c8a8" stroke="#8c6218" stroke-width="1.2"/>
+        <circle cx="23" cy="34" r="4.5" fill="${color}" stroke="#8c6218" stroke-width="1.1"/>
+        <circle cx="41" cy="34" r="4.5" fill="${color}" stroke="#8c6218" stroke-width="1.1"/>
+        <path d="M27 31Q32 37 37 31" stroke="#e3b857" stroke-width="2" fill="none"/>
+        <circle cx="32" cy="35" r="1.8" fill="#fffaf0" stroke="#8c6218" stroke-width="0.9"/>
+        <path d="M24 30H40L47 62H17L24 30Z" fill="${color}" stroke="#8c6218" stroke-width="1.5"/>
+        <rect x="23" y="39" width="18" height="3.5" rx="1.7" fill="#f3dfb6"/>
+        <path d="M27 62V70M37 62V70" stroke="#e8bc98" stroke-width="4" stroke-linecap="round"/>
+      </svg>`;
+    case 'male_classic':
+      return `<svg viewBox="0 0 64 76" width="60" height="72" fill="none">
+        <circle cx="32" cy="19" r="8.5" fill="#e4b590" stroke="#4b3b2e" stroke-width="1.2"/>
+        <path d="M24 17C24 10 40 10 40 17" fill="#2b1e16"/>
+        <path d="M18 31H46V52H18V31Z" fill="${color}" stroke="#1f242c" stroke-width="1.5"/>
+        <path d="M28 31H36L32 45L28 31Z" fill="#fbf7ee"/>
+        <path d="M31 33H33L34 45L32 48L30 45L31 33Z" fill="#1f242c"/>
+        <path d="M22 52V70M42 52V70" stroke="#262930" stroke-width="8" stroke-linecap="round"/>
+      </svg>`;
+    case 'male_casual':
+      return `<svg viewBox="0 0 64 76" width="60" height="72" fill="none">
+        <path d="M23 15C23 8 41 8 41 15H46V18H23V15Z" fill="#2f3540"/>
+        <circle cx="32" cy="21" r="8.2" fill="#e4b590" stroke="#4b3b2e" stroke-width="1.2"/>
+        <rect x="18" y="31" width="28" height="22" rx="4" fill="${color}" stroke="#2f3540" stroke-width="1.5"/>
+        <rect x="29" y="31" width="6" height="22" fill="#fbf7ee"/>
+        <path d="M23 53V69M41 53V69" stroke="#3b485b" stroke-width="8" stroke-linecap="round"/>
+        <rect x="18" y="68" width="11" height="4" rx="2" fill="#f2efe8" stroke="#4b3b2e" stroke-width="0.9"/>
+        <rect x="35" y="68" width="11" height="4" rx="2" fill="#f2efe8" stroke="#4b3b2e" stroke-width="0.9"/>
+      </svg>`;
+    case 'female_modest_hijab':
+      return `<svg viewBox="0 0 64 76" width="60" height="72" fill="none">
+        <path d="M19 20C19 9 45 9 45 20V38H19V20Z" fill="#efe2c7" stroke="#6c4170" stroke-width="1.4"/>
+        <circle cx="32" cy="20" r="6.8" fill="#f2c8a8"/>
+        <path d="M21 31H43L48 70H16L21 31Z" fill="${color}" stroke="#4b3b2e" stroke-width="1.4"/>
+        <rect x="22" y="40" width="20" height="3.2" rx="1.6" fill="#efe2c7"/>
+      </svg>`;
+    case 'female_chic_ponytail':
+    default:
+      return `<svg viewBox="0 0 64 76" width="60" height="72" fill="none">
+        <path d="M40 16Q51 20 47 34" stroke="#3b2316" stroke-width="5.5" stroke-linecap="round" fill="none"/>
+        <circle cx="32" cy="19" r="8" fill="#f2c8a8" stroke="#4b3b2e" stroke-width="1.2"/>
+        <path d="M24 16C24 10 40 10 40 16" fill="#3b2316"/>
+        <rect x="19" y="30" width="26" height="16" rx="3" fill="${color}" stroke="#2c333d" stroke-width="1.4"/>
+        <rect x="28" y="30" width="8" height="16" fill="#fbf7ee"/>
+        <path d="M21 46H43L47 60H17L21 46Z" fill="#2c333d"/>
+        <path d="M26 60V70M38 60V70" stroke="#e8bc98" stroke-width="4" stroke-linecap="round"/>
+      </svg>`;
+  }
+}
+
+function renderAvatarStyleCards() {
+  if (!dom.avatarStylePicker) return;
+  const styles = getAvatarStylesForSelection(draftRole, draftGender);
+  if (!styles.some((s) => s.id === draftAvatarStyle)) {
+    draftAvatarStyle = styles[0].id;
+  }
+  dom.avatarStylePicker.innerHTML = '';
+
+  for (const style of styles) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    const isSel = style.id === draftAvatarStyle;
+    btn.className = `avatar-style-card${isSel ? ' selected' : ''}`;
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', String(isSel));
+    btn.dataset.styleId = style.id;
+
+    const preview = document.createElement('div');
+    preview.className = 'avatar-style-preview';
+    preview.innerHTML = getAvatarStyleSvg(style.id, isSel ? draftAvatarColor : style.defaultColor);
+
+    const nameEl = document.createElement('strong');
+    nameEl.className = 'avatar-style-name';
+    nameEl.textContent = style.name;
+
+    const descEl = document.createElement('span');
+    descEl.className = 'avatar-style-desc';
+    descEl.textContent = style.desc;
+
+    btn.appendChild(preview);
+    btn.appendChild(nameEl);
+    btn.appendChild(descEl);
+
+    btn.addEventListener('click', () => {
+      draftAvatarStyle = style.id;
+      draftAvatarColor = style.defaultColor;
+      buildAvatarColorSwatches();
+      renderAvatarStyleCards();
+      refreshOnboardingAvatarPreview();
+    });
+
+    dom.avatarStylePicker.appendChild(btn);
+  }
+
+  if (dom.avatarStyleSectionLabel) {
+    dom.avatarStyleSectionLabel.textContent =
+      draftRole === 'asmaa'
+        ? 'اختاري إطلالتك الخاصة كصاحبة الحفلة (خياران مميزان)'
+        : draftGender === 'female'
+          ? 'اختاري شكل الشخصية (خياران للزائرة)'
+          : 'اختر شكل الشخصية (خياران للزائر)';
+  }
+}
+
+function setOnboardingStep(step) {
+  onboardingStep = step;
+  dom.onboardingStepRole?.classList.toggle('hidden', step !== 'role');
+  dom.onboardingStepGender?.classList.toggle('hidden', step !== 'gender');
+  dom.onboardingForm?.classList.toggle('hidden', step !== 'avatar');
+
+  if (dom.onboardingTitle && dom.onboardingSubtitle) {
+    if (step === 'role') {
+      dom.onboardingTitle.textContent = 'هل أنتِ أسماء (صاحبة الحفلة) أم زائر؟';
+      dom.onboardingSubtitle.textContent = 'اختر هويتك داخل القصر لنجهّز لك الشخصية والشارة المناسبة أمام الجميع.';
+    } else if (step === 'gender') {
+      dom.onboardingTitle.textContent = 'اختر النوع';
+      dom.onboardingSubtitle.textContent = 'سنعرض لك نموذجين مختلفين للشخصية ثلاثية الأبعاد حسب اختيارك.';
+    } else {
+      dom.onboardingTitle.textContent =
+        draftRole === 'asmaa' ? 'مرحباً بكِ يا أسماء — صاحبة الحفلة' : 'جهّز شخصيتك داخل القصر';
+      dom.onboardingSubtitle.textContent =
+        draftRole === 'asmaa'
+          ? 'اختاري إطلالتك الملكية من الخيارين بالأسفل لتظهري بها أمام كل الضيوف.'
+          : 'اختر نموذج شخصيتك واسم العرض ولون الملابس ليظهر للجميع.';
+    }
+  }
+
+  if (dom.onboardingRoleLabel) {
+    dom.onboardingRoleLabel.textContent = ROLE_LABELS[draftRole] || ROLE_LABELS.visitor;
+  }
+
+  if (dom.btnOnboardingBackPrev) {
+    dom.btnOnboardingBackPrev.classList.toggle('hidden', isAdminOnboarding);
+  }
+
+  if (step === 'avatar') {
+    buildAvatarColorSwatches();
+    renderAvatarStyleCards();
+    refreshOnboardingAvatarPreview();
   }
 }
 
@@ -225,7 +400,7 @@ function refreshOnboardingAvatarPreview() {
     dom.onboardingAvatarPreview.appendChild(img);
     dom.btnClearAvatarPhoto?.classList.remove('hidden');
   } else {
-    const nameVal = (dom.onboardingNameInput?.value || 'أ').trim();
+    const nameVal = (dom.onboardingNameInput?.value || (draftRole === 'asmaa' ? 'أ' : 'ز')).trim();
     dom.onboardingAvatarPreview.textContent = nameVal ? nameVal.charAt(0) : 'أ';
     dom.btnClearAvatarPhoto?.classList.add('hidden');
   }
@@ -464,6 +639,47 @@ function bindEvents() {
     }
   });
 
+  // خطوة 1: اختيار هل المستخدم أسماء (صاحبة الحفلة) أم زائر
+  dom.btnChooseRoleAsmaa?.addEventListener('click', () => {
+    draftRole = 'asmaa';
+    draftGender = 'female';
+    draftAvatarStyle = getDefaultAvatarStyle('asmaa', 'female');
+    draftAvatarColor = getAvatarStylesForSelection('asmaa', 'female')[0].defaultColor;
+    if (dom.onboardingNameInput && !dom.onboardingNameInput.value.trim()) {
+      dom.onboardingNameInput.value = 'أسماء';
+    }
+    setOnboardingStep('avatar');
+  });
+
+  dom.btnChooseRoleVisitor?.addEventListener('click', () => {
+    draftRole = 'visitor';
+    setOnboardingStep('gender');
+  });
+
+  // خطوة 2: اختيار النوع للزائر (ذكر / أنثى)
+  dom.btnChooseGenderMale?.addEventListener('click', () => {
+    draftGender = 'male';
+    draftAvatarStyle = getDefaultAvatarStyle('visitor', 'male');
+    draftAvatarColor = getAvatarStylesForSelection('visitor', 'male')[0].defaultColor;
+    setOnboardingStep('avatar');
+  });
+
+  dom.btnChooseGenderFemale?.addEventListener('click', () => {
+    draftGender = 'female';
+    draftAvatarStyle = getDefaultAvatarStyle('visitor', 'female');
+    draftAvatarColor = getAvatarStylesForSelection('visitor', 'female')[0].defaultColor;
+    setOnboardingStep('avatar');
+  });
+
+  dom.btnOnboardingBackRole?.addEventListener('click', () => {
+    setOnboardingStep('role');
+  });
+
+  dom.btnOnboardingBackPrev?.addEventListener('click', () => {
+    if (isAdminOnboarding) return;
+    setOnboardingStep(draftRole === 'asmaa' ? 'role' : 'gender');
+  });
+
   // نموذج تجهيز الاسم والأفاتار عند أول دخول
   dom.onboardingNameInput?.addEventListener('input', refreshOnboardingAvatarPreview);
 
@@ -487,13 +703,16 @@ function bindEvents() {
 
   dom.onboardingForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const displayName = (dom.onboardingNameInput?.value || '').trim();
+    const displayName = (dom.onboardingNameInput?.value || (draftRole === 'asmaa' ? 'أسماء' : '')).trim();
     if (!displayName) {
       showToast('يرجى إدخال اسم العرض داخل القصر.', 'warning');
       return;
     }
     await handlers.onSaveOnboarding({
       displayName,
+      role: draftRole,
+      gender: draftGender,
+      avatarStyle: draftAvatarStyle,
       avatarColor: draftAvatarColor,
       avatarPhoto: draftAvatarPhoto,
     });
@@ -749,21 +968,31 @@ export function initUI(customHandlers = {}) {
  * فتح نافذة تجهيز البطاقة عند أول دخول
  */
 export function prepareOnboardingForUser(user) {
-  draftAvatarColor =
-    user?.role === 'asmaa'
-      ? '#c29136'
-      : user?.role === 'admin'
-        ? '#7f2e4c'
-        : '#2c7a7b';
+  isAdminOnboarding = user?.role === 'admin';
   draftAvatarPhoto = user?.photoURL || '';
+  if (isAdminOnboarding) {
+    draftRole = 'admin';
+    draftGender = 'male';
+    draftAvatarStyle = getDefaultAvatarStyle('visitor', 'male');
+    draftAvatarColor = '#7f2e4c';
+    if (dom.onboardingNameInput) {
+      dom.onboardingNameInput.value = user?.displayName || 'هاشم';
+    }
+    setOnboardingStep('avatar');
+    return;
+  }
+
+  draftRole = user?.role === 'asmaa' ? 'asmaa' : 'visitor';
+  draftGender = draftRole === 'asmaa' ? 'female' : 'male';
+  draftAvatarStyle = getDefaultAvatarStyle(draftRole, draftGender);
+  draftAvatarColor =
+    draftRole === 'asmaa'
+      ? getAvatarStylesForSelection('asmaa', 'female')[0].defaultColor
+      : '#2c7a7b';
   if (dom.onboardingNameInput) {
     dom.onboardingNameInput.value = user?.displayName || '';
   }
-  if (dom.onboardingRoleLabel) {
-    dom.onboardingRoleLabel.textContent = ROLE_LABELS[user?.role] || ROLE_LABELS.visitor;
-  }
-  buildAvatarColorSwatches();
-  refreshOnboardingAvatarPreview();
+  setOnboardingStep('role');
 }
 
 /**

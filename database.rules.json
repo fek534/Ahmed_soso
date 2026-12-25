@@ -28,6 +28,25 @@
         ".write": "auth != null",
         ".validate": "newData.hasChildren(['matchId', 'status', 'turnIdx', 'phase', 'diceValue', 'seats']) && newData.child('matchId').isString() && (newData.child('status').val() === 'playing' || newData.child('status').val() === 'finished') && newData.child('turnIdx').isNumber() && newData.child('turnIdx').val() >= 0 && newData.child('turnIdx').val() <= 3 && (newData.child('phase').val() === 'roll' || newData.child('phase').val() === 'rolling' || newData.child('phase').val() === 'move') && newData.child('diceValue').isNumber() && newData.child('diceValue').val() >= 1 && newData.child('diceValue').val() <= 6 && (!newData.child('lastEventText').exists() || (newData.child('lastEventText').isString() && newData.child('lastEventText').val().length <= 160))"
       }
+    },
+
+    "voiceSignals": {
+      "$targetUid": {
+        ".read": "auth != null && auth.uid === $targetUid",
+        ".write": "auth != null && auth.uid === $targetUid",
+        "$msgId": {
+          ".write": "auth != null && ((!newData.exists() && auth.uid === $targetUid) || (newData.exists() && newData.child('from').val() === auth.uid))",
+          ".validate": "!newData.exists() || (newData.hasChildren(['from', 'type', 'createdAt']) && newData.child('from').isString() && newData.child('from').val() === auth.uid && newData.child('type').isString() && (newData.child('type').val() === 'offer' || newData.child('type').val() === 'answer' || newData.child('type').val() === 'candidate' || newData.child('type').val() === 'bye') && newData.child('createdAt').isNumber())"
+        }
+      }
+    },
+
+    "worldEvents": {
+      "groupDance": {
+        ".read": "auth != null",
+        ".write": "auth != null",
+        ".validate": "!newData.exists() || (newData.hasChildren(['senderUid', 'senderName', 'zone', 'startedAt', 'expiresAt']) && newData.child('senderUid').val() === auth.uid && newData.child('senderName').isString() && newData.child('senderName').val().length <= 32 && newData.child('zone').isString() && newData.child('startedAt').isNumber() && newData.child('expiresAt').isNumber())"
+      }
     }
   }
 }

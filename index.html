@@ -23,7 +23,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cairo:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
 
@@ -137,14 +137,79 @@
       </div>
     </section>
 
-    <!-- Screen 2: First-Login Profile Onboarding Modal -->
+    <!-- Screen 2: First-Login Role, Gender & Avatar Selection Modal -->
     <section id="onboarding-modal" class="screen-overlay modal-backdrop hidden" aria-modal="true" role="dialog" aria-labelledby="onboarding-title">
-      <div class="modal-card">
-        <p class="royal-eyebrow">تجهيز البطاقة الملكية</p>
-        <h2 id="onboarding-title" class="modal-title">أهلاً بك في قصر أسماء</h2>
-        <p class="modal-subtitle">اختر اسم العرض الخاص بك ولون الأفاتار أو صورة مصغرة لتظهر بها داخل القصر.</p>
+      <div class="modal-card onboarding-wide-card">
+        <p class="royal-eyebrow">إعداد الشخصية الملكية</p>
+        <h2 id="onboarding-title" class="modal-title">هل أنتِ أسماء (صاحبة الحفلة) أم زائر؟</h2>
+        <p id="onboarding-subtitle" class="modal-subtitle">اختر هويتك داخل القصر لنجهّز لك الشخصية المناسبة وتظهر للجميع.</p>
 
-        <form id="onboarding-form" class="onboarding-form">
+        <!-- Step 1: Role Choice (Shown for non-admin Google accounts) -->
+        <div id="onboarding-step-role" class="onboarding-step">
+          <div class="choice-card-grid">
+            <button type="button" id="btn-choose-role-asmaa" class="choice-card choice-card-host">
+              <div class="choice-card-icon" aria-hidden="true">
+                <svg viewBox="0 0 64 48" width="52" height="39" fill="none">
+                  <path d="M10 38L6 16L21 26L32 8L43 26L58 16L54 38H10Z" fill="#c29136" stroke="#5d3f0d" stroke-width="2.2" stroke-linejoin="round" />
+                  <circle cx="6" cy="14" r="3" fill="#c29136" />
+                  <circle cx="32" cy="6" r="3.5" fill="#c29136" />
+                  <circle cx="58" cy="14" r="3" fill="#c29136" />
+                  <rect x="10" y="38" width="44" height="5" rx="2" fill="#5d3f0d" />
+                </svg>
+              </div>
+              <strong class="choice-card-title">أسماء — صاحبة الحفلة</strong>
+              <span class="choice-card-desc">دخول مميّز بشارة «أسماء - صاحبة الحفلة» وإطلالتين خاصتين</span>
+            </button>
+
+            <button type="button" id="btn-choose-role-visitor" class="choice-card">
+              <div class="choice-card-icon" aria-hidden="true">
+                <svg viewBox="0 0 64 48" width="52" height="39" fill="none">
+                  <circle cx="32" cy="16" r="10" stroke="#2c7a7b" stroke-width="2.5" fill="#e8f4f4" />
+                  <path d="M14 42C14 33 22 28 32 28C42 28 50 33 50 42" stroke="#2c7a7b" stroke-width="2.5" stroke-linecap="round" fill="#e8f4f4" />
+                </svg>
+              </div>
+              <strong class="choice-card-title">زائر — ضيف القصر</strong>
+              <span class="choice-card-desc">اختر النوع ثم نموذج شخصيتك المفضل للاحتفال مع أسماء</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Step 2: Gender Choice (Guests only) -->
+        <div id="onboarding-step-gender" class="onboarding-step hidden">
+          <div class="choice-card-grid">
+            <button type="button" id="btn-choose-gender-male" class="choice-card">
+              <div class="choice-card-icon" aria-hidden="true">
+                <svg viewBox="0 0 64 64" width="48" height="48" fill="none">
+                  <circle cx="26" cy="38" r="14" stroke="#355c8a" stroke-width="3" fill="#edf3fa" />
+                  <path d="M36 28L52 12M52 12H40M52 12V24" stroke="#355c8a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div>
+              <strong class="choice-card-title">ذكر</strong>
+              <span class="choice-card-desc">اختياران مختلفان للشخصية (كلاسيك / كاجوال)</span>
+            </button>
+
+            <button type="button" id="btn-choose-gender-female" class="choice-card">
+              <div class="choice-card-icon" aria-hidden="true">
+                <svg viewBox="0 0 64 64" width="48" height="48" fill="none">
+                  <circle cx="32" cy="24" r="14" stroke="#6c4170" stroke-width="3" fill="#f5edf6" />
+                  <path d="M32 38V56M23 48H41" stroke="#6c4170" stroke-width="3" stroke-linecap="round" />
+                </svg>
+              </div>
+              <strong class="choice-card-title">أنثى</strong>
+              <span class="choice-card-desc">اختياران مختلفان للشخصية (حجاب / شيك بذيل حصان)</span>
+            </button>
+          </div>
+
+          <div class="onboarding-step-nav">
+            <button type="button" id="btn-onboarding-back-role" class="btn-text-subtle">← رجوع لاختيار الهوية</button>
+          </div>
+        </div>
+
+        <!-- Step 3: Avatar Style (2 distinct choices) + Name + Color + Photo -->
+        <form id="onboarding-form" class="onboarding-form hidden">
+          <span class="field-label" id="avatar-style-section-label">اختر شكل شخصيتك ثلاثية الأبعاد</span>
+          <div id="avatar-style-picker" class="avatar-style-grid" role="radiogroup" aria-label="اختر نموذج الشخصية"></div>
+
           <div class="avatar-preview-wrap">
             <div id="onboarding-avatar-preview" class="avatar-preview-circle" aria-hidden="true">أ</div>
             <div class="avatar-upload-actions">
@@ -167,17 +232,20 @@
             autocomplete="nickname"
           />
 
-          <span class="field-label">لون الأفاتار الملكي</span>
+          <span class="field-label">لون الملابس الرئيسي</span>
           <div id="avatar-color-picker" class="color-swatch-grid" role="radiogroup" aria-label="اختر لون الأفاتار"></div>
 
           <div class="onboarding-role-box">
-            <span>الصلاحية المحددة تلقائياً:</span>
+            <span>الشارة داخل القصر:</span>
             <strong id="onboarding-role-label">—</strong>
           </div>
 
-          <button type="submit" class="btn-royal-primary">
-            <span>دخول بهو القصر</span>
-          </button>
+          <div class="onboarding-step-nav">
+            <button type="button" id="btn-onboarding-back-prev" class="btn-text-subtle">← رجوع للخطوة السابقة</button>
+            <button type="submit" class="btn-royal-primary">
+              <span>دخول بهو القصر</span>
+            </button>
+          </div>
         </form>
       </div>
     </section>
@@ -215,6 +283,30 @@
               <span id="hud-user-role" class="user-chip-role">—</span>
             </div>
           </div>
+
+          <button
+            id="btn-mic-toggle"
+            type="button"
+            class="mic-toggle-btn is-muted"
+            aria-label="تشغيل أو كتم الميكروفون"
+            aria-pressed="false"
+            title="المايك: مكتوم — اضغط للتحدث"
+          >
+            <svg id="icon-mic-on" class="hidden" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+              <line x1="12" y1="19" x2="12" y2="23" />
+              <line x1="8" y1="23" x2="16" y2="23" />
+            </svg>
+            <svg id="icon-mic-off" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="1" y1="1" x2="23" y2="23" />
+              <path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6" />
+              <path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23" />
+              <line x1="12" y1="19" x2="12" y2="23" />
+              <line x1="8" y1="23" x2="16" y2="23" />
+            </svg>
+            <span id="label-mic-toggle" class="mic-label">المايك: مكتوم</span>
+          </button>
 
           <div class="volume-control-wrap" title="مستوى صوت الموسيقى">
             <button
@@ -270,9 +362,38 @@
           <button id="btn-enter-my-room" type="button" class="action-pill-btn action-pill-gold" title="دخول غرفتي الشخصية">
             <span id="label-enter-my-room">غرفتي</span>
           </button>
-          <button id="btn-action-wave" type="button" class="action-pill-btn" title="تلويح (F)">
-            <span>تلويح</span>
-          </button>
+          <div class="action-wave-row">
+            <button id="btn-action-wave" type="button" class="action-pill-btn" title="تلويح — أهلاً (F)">
+              <span>تلويح</span>
+            </button>
+            <button
+              id="btn-emotes-toggle"
+              type="button"
+              class="action-pill-btn emotes-toggle-btn"
+              aria-expanded="false"
+              aria-controls="emotes-menu"
+              title="قائمة الحركات والرقصات"
+            >
+              <span>حركات ▾</span>
+            </button>
+          </div>
+          <div id="emotes-menu" class="emotes-menu hidden" role="group" aria-label="قائمة الحركات والرقصات">
+            <button id="btn-emote-sit" type="button" class="emote-btn" data-emote="sitGround" title="الجلوس في مكانك">
+              <span>جلوس</span>
+            </button>
+            <button id="btn-emote-jump" type="button" class="emote-btn" data-emote="jump" title="القفز">
+              <span>قفز</span>
+            </button>
+            <button id="btn-emote-dance-solo" type="button" class="emote-btn" data-emote="danceSolo" title="رقصة فردية">
+              <span>رقص فردي</span>
+            </button>
+            <button id="btn-emote-dance-duo" type="button" class="emote-btn" data-emote="danceDuo" title="رقصة ثنائية متزامنة">
+              <span>رقص ثنائي</span>
+            </button>
+            <button id="btn-emote-dance-group" type="button" class="emote-btn emote-btn-wide" data-emote="danceGroup" title="دعوة الجميع لرقصة جماعية متزامنة">
+              <span>رقصة جماعية للجميع</span>
+            </button>
+          </div>
           <button id="btn-action-torch" type="button" class="action-pill-btn" aria-pressed="false" title="الشعلة الذهبية (T)">
             <span>الشعلة</span>
           </button>
@@ -487,35 +608,80 @@
       </div>
     </section>
 
-    <!-- Hall Real-Time Mini Chat Drawer & Quick Emoji Strip (Phase 7) -->
-    <aside id="hall-chat-widget" class="hall-chat-widget hidden" aria-label="الدردشة والإيموجي">
-      <button id="btn-chat-toggle" type="button" class="chat-fab-btn" title="فتح / إغلاق الدردشة">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <!-- World Real-Time Chat Widget & Quick Emoji Strip -->
+    <aside id="hall-chat-widget" class="hall-chat-widget hidden" aria-label="الدردشة المباشرة والإيموجي">
+      <button
+        id="btn-chat-toggle"
+        type="button"
+        class="chat-fab-btn"
+        aria-expanded="false"
+        aria-controls="hall-chat-panel"
+        title="فتح الدردشة"
+      >
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
         </svg>
         <span>الدردشة</span>
         <span id="chat-unread-badge" class="chat-unread-badge hidden tabular-nums">0</span>
+        <svg class="chat-toggle-chevron" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="18 15 12 9 6 15" />
+        </svg>
       </button>
 
       <div id="hall-chat-panel" class="hall-chat-panel hidden">
         <div class="hall-chat-header">
-          <strong>دردشة القاعة</strong>
-          <button id="btn-chat-close" type="button" class="modal-close-btn-inline" aria-label="إغلاق الدردشة">×</button>
+          <div class="hall-chat-title-wrap">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            </svg>
+            <strong>الدردشة المباشرة</strong>
+          </div>
+          <button
+            id="btn-chat-close"
+            type="button"
+            class="chat-collapse-btn"
+            aria-expanded="true"
+            aria-controls="hall-chat-panel"
+            aria-label="طي الدردشة"
+            title="طي الدردشة"
+          >
+            <span>طي</span>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </button>
         </div>
-        <div id="hall-chat-messages" class="hall-chat-messages"></div>
+        <div
+          id="hall-chat-messages"
+          class="hall-chat-messages"
+          role="log"
+          aria-live="polite"
+          aria-relevant="additions"
+        >
+          <p class="chat-empty-hint">ابدأ المحادثة مع الجميع في القصر...</p>
+        </div>
         <div class="quick-emoji-bar" aria-label="إيموجي سريعة">
-          <button type="button" data-quick-emoji="😂">😂</button>
-          <button type="button" data-quick-emoji="❤️">❤️</button>
-          <button type="button" data-quick-emoji="🔥">🔥</button>
-          <button type="button" data-quick-emoji="👑">👑</button>
-          <button type="button" data-quick-emoji="🎉">🎉</button>
-          <button type="button" data-quick-emoji="😱">😱</button>
-          <button type="button" data-quick-emoji="👏">👏</button>
-          <button type="button" data-quick-emoji="🎲">🎲</button>
+          <button type="button" data-quick-emoji="😂" aria-label="إيموجي ضحك">😂</button>
+          <button type="button" data-quick-emoji="❤️" aria-label="إيموجي قلب">❤️</button>
+          <button type="button" data-quick-emoji="🔥" aria-label="إيموجي نار">🔥</button>
+          <button type="button" data-quick-emoji="👑" aria-label="إيموجي تاج">👑</button>
+          <button type="button" data-quick-emoji="🎉" aria-label="إيموجي احتفال">🎉</button>
+          <button type="button" data-quick-emoji="😱" aria-label="إيموجي دهشة">😱</button>
+          <button type="button" data-quick-emoji="👏" aria-label="إيموجي تصفيق">👏</button>
+          <button type="button" data-quick-emoji="🎲" aria-label="إيموجي نرد">🎲</button>
         </div>
         <div class="hall-chat-input-row">
-          <input id="hall-chat-input" type="text" maxlength="120" placeholder="اكتب رسالة قصيرة..." />
-          <button id="btn-hall-chat-send" type="button" class="btn-royal-primary btn-sm">إرسال</button>
+          <textarea
+            id="hall-chat-input"
+            rows="2"
+            maxlength="120"
+            dir="auto"
+            enterkeyhint="send"
+            autocomplete="off"
+            placeholder="اكتب رسالتك هنا (عربي أو English)..."
+            aria-label="نص الرسالة"
+          ></textarea>
+          <button id="btn-hall-chat-send" type="button" class="btn-royal-primary btn-sm chat-send-btn">إرسال</button>
         </div>
       </div>
     </aside>
@@ -571,7 +737,15 @@
             <button type="button" data-ludo-emoji="🎲">🎲</button>
           </div>
           <div class="ludo-chat-input-row">
-            <input id="ludo-chat-input" type="text" maxlength="120" placeholder="أرسل تعليقاً سريعاً فوق بطاقتك..." />
+            <input
+              id="ludo-chat-input"
+              type="text"
+              maxlength="120"
+              dir="auto"
+              enterkeyhint="send"
+              autocomplete="off"
+              placeholder="أرسل تعليقاً سريعاً فوق بطاقتك..."
+            />
             <button id="btn-ludo-chat-send" type="button" class="btn-royal-primary btn-sm">إرسال</button>
           </div>
         </footer>
@@ -589,6 +763,18 @@
         </div>
       </div>
     </section>
+
+    <!-- Synchronized Group Dance Invite Banner -->
+    <div id="group-dance-banner" class="group-dance-banner hidden" role="status" aria-live="polite">
+      <div class="group-dance-banner-text">
+        <strong id="group-dance-banner-title">دعوة لرقصة جماعية!</strong>
+        <span id="group-dance-banner-sub">اضغط للانضمام مع الجميع بنفس الإيقاع</span>
+      </div>
+      <div class="group-dance-banner-actions">
+        <button id="btn-join-group-dance" type="button" class="btn-royal-primary btn-sm">انضمام الآن</button>
+        <button id="btn-dismiss-group-dance" type="button" class="btn-secondary-gold btn-sm">تجاهل</button>
+      </div>
+    </div>
 
     <!-- Global Toast Notification Container -->
     <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>

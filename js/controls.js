@@ -241,10 +241,17 @@ export function createPlayerControls(options = {}) {
     let currentSpeed = 0;
 
     if (inputLen > 0.08) {
-      // إذا كان اللاعب جالساً وحاول التحرك يقوم تلقائياً
-      if (avatarCtrl?.getPose?.() === 'sit') {
+      // إذا كان اللاعب جالساً أو يرقص وحاول التحرك يرجع للوقوف/المشي تلقائياً
+      const curPose = avatarCtrl?.getPose?.();
+      if (curPose === 'sit') {
         onStandUp?.();
-      } else if (avatarCtrl?.getPose?.() === 'wave') {
+      } else if (
+        curPose === 'wave' ||
+        curPose === 'sitGround' ||
+        curPose === 'danceSolo' ||
+        curPose === 'danceDuo' ||
+        curPose === 'danceGroup'
+      ) {
         avatarCtrl.setPose('idle');
       }
 

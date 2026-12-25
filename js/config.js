@@ -174,10 +174,82 @@ export const SPARK_LIMITS = Object.freeze({
  * تسميات الأدوار والمناطق باللغة العربية
  */
 export const ROLE_LABELS = Object.freeze({
-  asmaa: 'أسماء — صاحبة العيد',
+  asmaa: 'أسماء - صاحبة الحفلة',
   admin: 'هاشم — إدارة القصر',
   visitor: 'زائر — ضيف القصر',
 });
+
+/**
+ * نماذج الشخصيات ثلاثية الأبعاد (اختياران لأسماء، واختياران للزائر الذكر، واختياران للزائرة الأنثى)
+ */
+export const AVATAR_STYLES = Object.freeze({
+  asmaa: Object.freeze([
+    Object.freeze({
+      id: 'asmaa_crown_gown',
+      name: 'فستان حفلة وتاج ملكي',
+      desc: 'فستان سهرة منفوش بطبقات ذهبية مع تاج مرصّع وشعر طويل',
+      defaultColor: '#e8c98e',
+      accentColor: '#8a2c3b',
+      gender: 'female',
+    }),
+    Object.freeze({
+      id: 'asmaa_ribbon_dress',
+      name: 'فستان ناعم بسلسلة وربطة شعر',
+      desc: 'فستان ميدي بكسرات أنيقة وأكمام منتفخة مع فيونكة شعر وعقد لؤلؤي',
+      defaultColor: '#d98a98',
+      accentColor: '#f3dfb6',
+      gender: 'female',
+    }),
+  ]),
+  male: Object.freeze([
+    Object.freeze({
+      id: 'male_classic',
+      name: 'بدلة كلاسيكية أنيقة',
+      desc: 'سترة رسمية وقميص وربطة عنق مع بنطال كلاسيكي',
+      defaultColor: '#355c8a',
+      accentColor: '#1f242c',
+      gender: 'male',
+    }),
+    Object.freeze({
+      id: 'male_casual',
+      name: 'إطلالة كاجوال عصرية',
+      desc: 'جاكيت كاجوال بقبعة رأس عصرية وحذاء رياضي',
+      defaultColor: '#1f6b52',
+      accentColor: '#2f3540',
+      gender: 'male',
+    }),
+  ]),
+  female: Object.freeze([
+    Object.freeze({
+      id: 'female_modest_hijab',
+      name: 'حجاب أنيق وفستان محتشم',
+      desc: 'طرحة انسيابية مع فستان طويل محتشم وحزام ناعم',
+      defaultColor: '#6c4170',
+      accentColor: '#efe2c7',
+      gender: 'female',
+    }),
+    Object.freeze({
+      id: 'female_chic_ponytail',
+      name: 'إطلالة شيك بذيل حصان',
+      desc: 'جاكيت أنيق فوق تنورة بطيّات مع تسريحة ذيل حصان',
+      defaultColor: '#2c7a7b',
+      accentColor: '#2c333d',
+      gender: 'female',
+    }),
+  ]),
+});
+
+export function getDefaultAvatarStyle(role = 'visitor', gender = 'male') {
+  if (role === 'asmaa') return AVATAR_STYLES.asmaa[0].id;
+  if (gender === 'female') return AVATAR_STYLES.female[0].id;
+  return AVATAR_STYLES.male[0].id;
+}
+
+export function getAvatarStylesForSelection(role = 'visitor', gender = 'male') {
+  if (role === 'asmaa') return AVATAR_STYLES.asmaa;
+  if (gender === 'female') return AVATAR_STYLES.female;
+  return AVATAR_STYLES.male;
+}
 
 export const ZONE_LABELS = Object.freeze({
   lobby: 'بهو الأبواب السبعة',

@@ -427,13 +427,13 @@ export function createDoorSignTexture(info) {
  * توليد لوحة اسم عائمة أنيقة فوق رأس الأفاتار
  */
 export function createNameBadgeTexture(displayName, role = 'visitor') {
-  const { canvas, ctx } = makeCanvas(384, 96);
+  const { canvas, ctx } = makeCanvas(460, 96);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
   const isAsmaa = role === 'asmaa';
   const isAdmin = role === 'admin';
 
-  const bg = isAsmaa ? 'rgba(68, 44, 14, 0.9)' : isAdmin ? 'rgba(78, 28, 46, 0.9)' : 'rgba(255, 250, 240, 0.92)';
+  const bg = isAsmaa ? 'rgba(68, 44, 14, 0.92)' : isAdmin ? 'rgba(78, 28, 46, 0.92)' : 'rgba(255, 250, 240, 0.94)';
   const border = isAsmaa ? '#f1ca70' : isAdmin ? '#e59fb5' : '#c29136';
   const ink = isAsmaa || isAdmin ? '#fff7e0' : '#2e2116';
 
@@ -449,8 +449,15 @@ export function createNameBadgeTexture(displayName, role = 'visitor') {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = ink;
-  ctx.font = 'bold 34px "IBM Plex Sans Arabic", Tahoma, sans-serif';
-  const label = isAsmaa ? `${displayName} · ملكة اليوم` : String(displayName || 'ضيف').slice(0, 20);
+  const cleanName = String(displayName || (isAsmaa ? 'أسماء' : 'ضيف')).trim().slice(0, 20);
+  const label = isAsmaa
+    ? cleanName === 'أسماء'
+      ? 'أسماء - صاحبة الحفلة'
+      : `${cleanName} - صاحبة الحفلة`
+    : cleanName;
+  ctx.font = label.length > 18
+    ? 'bold 28px "IBM Plex Sans Arabic", Tahoma, sans-serif'
+    : 'bold 34px "IBM Plex Sans Arabic", Tahoma, sans-serif';
   ctx.fillText(label, canvas.width / 2, canvas.height / 2 + 2);
 
   const texture = new THREE.CanvasTexture(canvas);
