@@ -450,19 +450,32 @@ export function createDjAudioEngine({
   return {
     syncState(nextState) {
       if (!nextState) return;
+      const nextTrackId = getDjTrackById(nextState.trackId).id;
+      const nextPlaying = Boolean(nextState.isPlaying);
+      const nextStartedAtMs = Number(nextState.startedAtMs || getEffectiveNowMs());
+      const nextPausedAtSec = Number(nextState.pausedAtSec || 0);
+      const unchanged =
+        currentState.trackId === nextTrackId &&
+        currentState.isPlaying === nextPlaying &&
+        Math.abs(Number(currentState.startedAtMs || 0) - nextStartedAtMs) < 250 &&
+        Math.abs(Number(currentState.pausedAtSec || 0) - nextPausedAtSec) < 0.05;
+
       currentState = {
-        trackId: getDjTrackById(nextState.trackId).id,
-        isPlaying: Boolean(nextState.isPlaying),
-        startedAtMs: Number(nextState.startedAtMs || getEffectiveNowMs()),
-        pausedAtSec: Number(nextState.pausedAtSec || 0),
+        trackId: nextTrackId,
+        isPlaying: nextPlaying,
+        startedAtMs: nextStartedAtMs,
+        pausedAtSec: nextPausedAtSec,
       };
-      lastPlayedKey = '';
       applyGain();
       if (currentState.isPlaying) {
         ensureTimer();
-        tickScheduler();
+        if (!unchanged) {
+          lastPlayedKey = '';
+          tickScheduler();
+        }
       } else {
         stopTimer();
+        lastPlayedKey = '';
         beatEnergy = 0;
       }
     },

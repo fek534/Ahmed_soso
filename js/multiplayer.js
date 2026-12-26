@@ -36,6 +36,7 @@ export function createMultiplayerManager(options = {}) {
     onError = () => {},
     onGroupDanceInvite = () => {},
     onPresencePeersChange = () => {},
+    onOnlinePlayersChange = () => {},
   } = options;
 
   const SYNC_INTERVAL_MS = MULTIPLAYER_CONFIG.syncIntervalMs || 170;
@@ -64,6 +65,12 @@ export function createMultiplayerManager(options = {}) {
   let rtdbGroupDanceUnsub = null;
   let lastGroupDanceStartedAt = 0;
   let lastPeerUidsKey = '';
+  let lastOnlineSig = '';
+  let localListeningInfo = {
+    mode: 'hall', // 'hall' | 'solo' | 'private'
+    trackTitle: '',
+    sessionId: '',
+  };
 
   // مراجع Mock BroadcastChannel (فقط إذا USE_MOCK = true)
   let channel = null;
@@ -133,6 +140,42 @@ export function createMultiplayerManager(options = {}) {
       lastPeerUidsKey = key;
       onPresencePeersChange(uids);
     }
+    const onlineList = getOnlinePlayers();
+    const onlineSig = onlineList
+      .map((p) => `${p.uid}|${p.displayName}|${p.zone}|${p.listeningMode}|${p.listeningTrack}|${p.privateSessionId}`)
+      .join(';');
+    if (onlineSig !== lastOnlineSig) {
+      lastOnlineSig = onlineSig;
+      onOnlinePlayersChange(onlineList);
+    }
+  }
+
+  function getOnlinePlayers() {
+    const now = getServerNowMs();
+    const byUid = new Map();
+    for (const entry of remotePlayers.values()) {
+      const uid = String(entry.data?.uid || '');
+      if (!uid || uid === localUser?.uid) continue;
+      if (now - Number(entry.lastSeen || 0) > STALE_TIMEOUT_MS) continue;
+      const modeRaw = String(entry.data?.listeningMode || 'hall');
+      const listeningMode = modeRaw === 'solo' || modeRaw === 'private' ? modeRaw : 'hall';
+      byUid.set(uid, {
+        uid,
+        displayName: String(entry.data?.displayName || 'صديق').slice(0, 28),
+        role: String(entry.data?.role || 'visitor'),
+        zone: String(entry.zone || entry.data?.zone || 'lobby'),
+        listeningMode,
+        listeningTrack: String(entry.data?.listeningTrack || '').slice(0, 100),
+        privateSessionId: String(entry.data?.privateSessionId || '').slice(0, 80),
+        lastSeen: Number(entry.lastSeen || 0),
+      });
+    }
+    return Array.from(byUid.values()).sort((a, b) => {
+      const aScore = a.listeningMode === 'solo' ? 0 : (a.listeningMode === 'private' ? 1 : 2);
+      const bScore = b.listeningMode === 'solo' ? 0 : (b.listeningMode === 'private' ? 1 : 2);
+      if (aScore !== bScore) return aScore - bScore;
+      return a.displayName.localeCompare(b.displayName, 'ar');
+    });
   }
 
   function disposeRemoteEntry(entry) {
@@ -331,6 +374,9 @@ export function createMultiplayerManager(options = {}) {
       jumpSeq: Number(snap?.jumpSeq || 0),
       isSpeaking: Boolean(snap?.isSpeaking),
       seatId: snap?.seatId || '',
+      listeningMode: localListeningInfo.mode || 'hall',
+      listeningTrack: String(localListeningInfo.trackTitle || '').slice(0, 100),
+      privateSessionId: String(localListeningInfo.sessionId || '').slice(0, 80),
       lastSeen: serverTs,
     };
   }
@@ -670,7 +716,7 @@ export function createMultiplayerManager(options = {}) {
     const seatId = snap.seatId || '';
     lastZoneRef = zone;
 
-    const sig = `${x}|${y}|${z}|${yaw}|${animState}|${jumpSeq}|${isSpeaking ? 1 : 0}|${zone}|${seatId}`;
+    const sig = `${x}|${y}|${z}|${yaw}|${animState}|${jumpSeq}|${isSpeaking ? 1 : 0}|${zone}|${seatId}|${localListeningInfo.mode}|${localListeningInfo.trackTitle}|${localListeningInfo.sessionId}`;
     const movedOrChanged = sig !== lastSentSignature;
     const dueForHeartbeat = now - lastHeartbeatTs >= HEARTBEAT_MS;
 
@@ -690,6 +736,33 @@ export function createMultiplayerManager(options = {}) {
       presenceLastSeenMap.set(localKey, Date.now());
       channel?.postMessage({ type: 'presence', key: localKey, payload });
       emitCountIfChanged();
+    }
+  }
+
+  function setListeningInfo({ mode = 'hall', trackTitle = '', sessionId = '' } = {}) {
+    const cleanMode = mode === 'solo' || mode === 'private' ? mode : 'hall';
+    const cleanTrack = String(trackTitle || '').slice(0, 100);
+    const cleanSession = String(sessionId || '').slice(0, 80);
+    if (
+      localListeningInfo.mode === cleanMode &&
+      localListeningInfo.trackTitle === cleanTrack &&
+      localListeningInfo.sessionId === cleanSession
+    ) {
+      return;
+    }
+    localListeningInfo = { mode: cleanMode, trackTitle: cleanTrack, sessionId: cleanSession };
+    lastSentSignature = '';
+    lastHeartbeatTs = 0;
+    if (started && !offlineMode && localUser && localProfile && lastLocalSnap) {
+      if (transportMode === 'rtdb' && rtdbConnected) {
+        writeRtdbSelf(lastLocalSnap, false);
+      } else if (USE_MOCK) {
+        const payload = buildPayload(lastLocalSnap, false);
+        writeMockSelf(payload);
+        presenceLastSeenMap.set(localKey, Date.now());
+        channel?.postMessage({ type: 'presence', key: localKey, payload });
+        emitCountIfChanged();
+      }
     }
   }
 
@@ -819,6 +892,8 @@ export function createMultiplayerManager(options = {}) {
     getOnlineCount: getActivePresenceCount,
     setSeatsLookup,
     sendSnapshot,
+    setListeningInfo,
+    getOnlinePlayers,
     updateRemoteAvatars,
     broadcastGroupDance,
     getRemotePlayersInZone,

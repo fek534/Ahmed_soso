@@ -323,12 +323,18 @@ function createPalaceEngine(container) {
     closeModal: (id) => closeModal(id),
     showToast,
   });
+  let multiplayer = null;
   const djBoothModal = document.getElementById('dj-booth-modal');
+  const djDialogueModal = document.getElementById('dj-dialogue-modal');
   const djBoothController = createDjBoothController({
     getEffectiveNowMs,
     getUserState: () => {
       const st = getState();
       return { user: st.user, profile: st.profile };
+    },
+    getOnlinePlayers: () => multiplayer?.getOnlinePlayers?.() || [],
+    onListeningStateChange: (info) => {
+      multiplayer?.setListeningInfo?.(info);
     },
     onVolumeSync: ({ muted, volume }) => {
       setState({ isMuted: Boolean(muted), musicVolume: Number(volume) });
@@ -403,7 +409,7 @@ function createPalaceEngine(container) {
     if (!hits.length) return;
     const hitData = hits[0].object?.userData || {};
     if (hitData.djBooth) {
-      djBoothController.open();
+      djBoothController.openDialogue();
     } else if (hitData.memoryId) {
       memoryWallController.open({ memoryId: hitData.memoryId });
     } else {
@@ -513,7 +519,7 @@ function createPalaceEngine(container) {
   });
   btnDismissGroupDance?.addEventListener('click', hideGroupDanceBanner);
 
-  const multiplayer = createMultiplayerManager({
+  multiplayer = createMultiplayerManager({
     scene,
     textures,
     onCountChange: (count) => {
@@ -535,6 +541,9 @@ function createPalaceEngine(container) {
     },
     onPresencePeersChange: (uids) => {
       voiceChat.syncPeers(uids);
+    },
+    onOnlinePlayersChange: () => {
+      djBoothController.refreshOnlineFriends?.();
     },
   });
   multiplayer.setSeatsLookup((seatId) => hallZone?.getSeatById(seatId) || null);
@@ -1616,7 +1625,7 @@ function createPalaceEngine(container) {
       closeModal(btn.dataset.closeModal);
     });
   }
-  for (const modalEl of [photoModal, voiceModal, letterModal, candlesModal, blowModal, memoryWallModal, djBoothModal]) {
+  for (const modalEl of [photoModal, voiceModal, letterModal, candlesModal, blowModal, memoryWallModal, djBoothModal, djDialogueModal]) {
     modalEl?.addEventListener('click', (e) => {
       if (e.target === modalEl) closeModal(modalEl.id);
     });
@@ -2305,7 +2314,7 @@ function createPalaceEngine(container) {
       return;
     }
     if (item.type === 'djBooth') {
-      djBoothController.open();
+      djBoothController.openDialogue();
       return;
     }
     if ((item.type === 'seat' || item.type === 'bench') && playerAvatar) {
@@ -2478,7 +2487,7 @@ function createPalaceEngine(container) {
     if (item.type === 'hallExit') return 'العودة إلى البهو';
     if (item.type === 'ludoTable') return 'بدء جولة لودو';
     if (item.type === 'memoryWall') return 'حائط ذكريات أسماء';
-    if (item.type === 'djBooth') return 'محطة الموسيقى — DJ';
+    if (item.type === 'djBooth') return 'التحدث مع الـ DJ';
     if (item.type === 'seat') {
       if (seatedBench?.id === item.id) return 'قيام';
       if (item.exclusiveRole && getState().user?.role !== item.exclusiveRole) {
@@ -2932,10 +2941,30 @@ async function bootstrap() {
     }
 
     if (getState().backendMode === 'firebase') {
-      await syncServerTime();
+      // لا نحجب تحميل الملف الشخصي انتظاراً لفحص التوقيت؛ RTDB يحدّثه تلقائياً عبر .info/serverTimeOffset
+      syncServerTime().catch(() => {});
     }
 
-    const existingProfile = await getUserProfile(authUser.uid);
+    let existingProfile = null;
+    try {
+      existingProfile = await getUserProfile(authUser.uid);
+    } catch (err) {
+      console.warn('[Auth] Could not load user profile right now:', err?.message || err);
+      showToast(
+        err?.message || 'تعذّر الاتصال بقاعدة البيانات مؤقتاً — يمكنك إكمال الإعداد أو المحاولة لاحقاً.',
+        'warning',
+        4500
+      );
+      prepareOnboardingForUser(authUser);
+      setState({
+        authReady: true,
+        user: authUser,
+        profile: null,
+        needsOnboarding: true,
+      });
+      return;
+    }
+
     if (existingProfile && existingProfile.onboardingDone) {
       const effectiveRole = existingProfile.role || authUser.role || 'visitor';
       setState({
@@ -2946,8 +2975,15 @@ async function bootstrap() {
         currentZone: 'lobby',
         dockCollapsed: true,
       });
+      if (existingProfile.fromOfflineCache) {
+        showToast('تم تحميل ملفك مؤقتاً بسبب ضعف الاتصال بـ Firestore.', 'warning', 3800);
+      }
       // تحميل عدد الغرف وحالة الشموع والنفخ فور تسجيل الدخول لتحديث أقفال القاعة واللودو بعد Refresh
-      await appEngine?.preloadCorridorProgress(ACTIVE_ROOM_YEAR);
+      try {
+        await appEngine?.preloadCorridorProgress(ACTIVE_ROOM_YEAR);
+      } catch (err) {
+        console.warn('[Corridor] preload progress skipped:', err?.message || err);
+      }
       showToast(`مرحباً بعودتك يا ${existingProfile.displayName}`, 'success', 2600);
     } else {
       prepareOnboardingForUser(authUser);

@@ -7,7 +7,7 @@
       ".read": "auth != null",
       "$uid": {
         ".write": "auth != null && auth.uid === $uid",
-        ".validate": "!newData.exists() || (newData.hasChildren(['x', 'y', 'z', 'yaw', 'displayName', 'lastSeen']) && newData.child('x').isNumber() && newData.child('y').isNumber() && newData.child('z').isNumber() && newData.child('yaw').isNumber() && newData.child('lastSeen').isNumber() && newData.child('displayName').isString() && newData.child('displayName').val().length >= 1 && newData.child('displayName').val().length <= 32)"
+        ".validate": "!newData.exists() || (newData.hasChildren(['x', 'y', 'z', 'yaw', 'displayName', 'lastSeen']) && newData.child('x').isNumber() && newData.child('y').isNumber() && newData.child('z').isNumber() && newData.child('yaw').isNumber() && newData.child('lastSeen').isNumber() && newData.child('displayName').isString() && newData.child('displayName').val().length >= 1 && newData.child('displayName').val().length <= 32 && (!newData.child('listeningMode').exists() || newData.child('listeningMode').val() === 'hall' || newData.child('listeningMode').val() === 'solo' || newData.child('listeningMode').val() === 'private') && (!newData.child('listeningTrack').exists() || (newData.child('listeningTrack').isString() && newData.child('listeningTrack').val().length <= 100)) && (!newData.child('privateSessionId').exists() || (newData.child('privateSessionId').isString() && newData.child('privateSessionId').val().length <= 80)))"
       }
     },
 
@@ -53,13 +53,50 @@
       "state": {
         ".read": "auth != null",
         ".write": "auth != null",
-        ".validate": "newData.hasChildren(['trackId', 'isPlaying', 'startedAtMs', 'pausedAtSec', 'updatedByUid', 'updatedAt']) && newData.child('trackId').isString() && newData.child('isPlaying').isBoolean() && newData.child('startedAtMs').isNumber() && newData.child('pausedAtSec').isNumber() && newData.child('updatedByUid').val() === auth.uid && newData.child('updatedAt').isNumber()"
+        ".validate": "newData.hasChildren(['trackId', 'isPlaying', 'startedAtMs', 'pausedAtSec', 'updatedByUid', 'updatedAt']) && newData.child('trackId').isString() && newData.child('isPlaying').isBoolean() && newData.child('startedAtMs').isNumber() && newData.child('pausedAtSec').isNumber() && newData.child('updatedByUid').val() === auth.uid && newData.child('updatedAt').isNumber() && (!newData.child('source').exists() || newData.child('source').val() === 'builtin' || newData.child('source').val() === 'spotify' || newData.child('source').val() === 'youtube') && (!newData.child('spotifyType').exists() || newData.child('spotifyType').val() === 'track' || newData.child('spotifyType').val() === 'playlist' || newData.child('spotifyType').val() === 'album' || newData.child('spotifyType').val() === 'episode') && (!newData.child('spotifyId').exists() || (newData.child('spotifyId').isString() && newData.child('spotifyId').val().length <= 80)) && (!newData.child('spotifyTitle').exists() || (newData.child('spotifyTitle').isString() && newData.child('spotifyTitle').val().length <= 100)) && (!newData.child('youtubeId').exists() || (newData.child('youtubeId').isString() && newData.child('youtubeId').val().length <= 32)) && (!newData.child('youtubeTitle').exists() || (newData.child('youtubeTitle').isString() && newData.child('youtubeTitle').val().length <= 140)) && (!newData.child('durationSec').exists() || newData.child('durationSec').isNumber())"
       },
       "queue": {
         ".read": "auth != null",
         "$itemId": {
           ".write": "auth != null && ((!data.exists() && newData.exists() && newData.child('suggestedByUid').val() === auth.uid) || (data.exists() && !newData.exists()))",
-          ".validate": "!newData.exists() || (newData.hasChildren(['trackId', 'suggestedByUid', 'suggestedByName', 'createdAt']) && newData.child('trackId').isString() && newData.child('suggestedByUid').val() === auth.uid && newData.child('suggestedByName').isString() && newData.child('suggestedByName').val().length <= 32 && newData.child('createdAt').isNumber())"
+          ".validate": "!newData.exists() || (newData.hasChildren(['trackId', 'suggestedByUid', 'suggestedByName', 'createdAt']) && newData.child('trackId').isString() && newData.child('suggestedByUid').val() === auth.uid && newData.child('suggestedByName').isString() && newData.child('suggestedByName').val().length <= 32 && newData.child('createdAt').isNumber() && (!newData.child('source').exists() || newData.child('source').val() === 'builtin' || newData.child('source').val() === 'spotify' || newData.child('source').val() === 'youtube') && (!newData.child('spotifyType').exists() || newData.child('spotifyType').val() === 'track' || newData.child('spotifyType').val() === 'playlist' || newData.child('spotifyType').val() === 'album' || newData.child('spotifyType').val() === 'episode') && (!newData.child('spotifyId').exists() || (newData.child('spotifyId').isString() && newData.child('spotifyId').val().length <= 80)) && (!newData.child('youtubeId').exists() || (newData.child('youtubeId').isString() && newData.child('youtubeId').val().length <= 32)) && (!newData.child('channel').exists() || (newData.child('channel').isString() && newData.child('channel').val().length <= 80)) && (!newData.child('durationText').exists() || (newData.child('durationText').isString() && newData.child('durationText').val().length <= 24)) && (!newData.child('durationSec').exists() || newData.child('durationSec').isNumber()) && (!newData.child('title').exists() || (newData.child('title').isString() && newData.child('title').val().length <= 140)))"
+        }
+      }
+    },
+
+    "listeningInvites": {
+      "$targetUid": {
+        ".read": "auth != null && auth.uid === $targetUid",
+        "$inviteId": {
+          ".write": "auth != null && ((!data.exists() && newData.exists() && newData.child('fromUid').val() === auth.uid) || (data.exists() && !newData.exists() && auth.uid === $targetUid))",
+          ".validate": "!newData.exists() || (newData.hasChildren(['kind', 'fromUid', 'fromName', 'createdAt']) && newData.child('fromUid').isString() && newData.child('fromUid').val() === auth.uid && (newData.child('kind').val() === 'invite' || newData.child('kind').val() === 'request' || newData.child('kind').val() === 'accepted' || newData.child('kind').val() === 'declined') && newData.child('fromName').isString() && newData.child('fromName').val().length <= 40 && newData.child('createdAt').isNumber() && (!newData.child('sessionId').exists() || (newData.child('sessionId').isString() && newData.child('sessionId').val().length <= 80)) && (!newData.child('trackTitle').exists() || (newData.child('trackTitle').isString() && newData.child('trackTitle').val().length <= 140)))"
+        }
+      }
+    },
+
+    "private_sessions": {
+      "$sessionId": {
+        ".read": "auth != null && (!data.exists() || data.child('hostUid').val() === auth.uid || data.child('members').child(auth.uid).exists())",
+        ".write": "auth != null && ((!data.exists() && newData.exists() && newData.child('hostUid').val() === auth.uid) || (data.exists() && data.child('hostUid').val() === auth.uid))",
+        "allowAllControl": {
+          ".write": "auth != null && root.child('private_sessions').child($sessionId).child('hostUid').val() === auth.uid",
+          ".validate": "newData.isBoolean()"
+        },
+        "members": {
+          "$uid": {
+            ".write": "auth != null && (auth.uid === $uid || root.child('private_sessions').child($sessionId).child('hostUid').val() === auth.uid)",
+            ".validate": "!newData.exists() || (newData.hasChildren(['uid', 'displayName', 'joinedAt']) && newData.child('uid').val() === $uid && newData.child('displayName').isString() && newData.child('displayName').val().length <= 40 && newData.child('joinedAt').isNumber())"
+          }
+        },
+        "state": {
+          ".write": "auth != null && (root.child('private_sessions').child($sessionId).child('hostUid').val() === auth.uid || (root.child('private_sessions').child($sessionId).child('allowAllControl').val() === true && root.child('private_sessions').child($sessionId).child('members').child(auth.uid).exists()))",
+          ".validate": "!newData.exists() || (newData.hasChildren(['trackId', 'isPlaying', 'startedAtMs', 'pausedAtSec', 'updatedByUid', 'updatedAt']) && newData.child('trackId').isString() && newData.child('isPlaying').isBoolean() && newData.child('startedAtMs').isNumber() && newData.child('pausedAtSec').isNumber() && newData.child('updatedByUid').val() === auth.uid && newData.child('updatedAt').isNumber())"
+        },
+        "queue": {
+          "$itemId": {
+            ".write": "auth != null && (root.child('private_sessions').child($sessionId).child('hostUid').val() === auth.uid || root.child('private_sessions').child($sessionId).child('members').child(auth.uid).exists())",
+            ".validate": "!newData.exists() || (newData.hasChildren(['trackId', 'suggestedByUid', 'suggestedByName', 'createdAt']) && newData.child('trackId').isString() && newData.child('suggestedByUid').val() === auth.uid && newData.child('suggestedByName').isString() && newData.child('suggestedByName').val().length <= 32 && newData.child('createdAt').isNumber())"
+          }
         }
       }
     }

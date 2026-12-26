@@ -372,7 +372,15 @@ async function setupRealFirebase() {
     : appMod.initializeApp(FIREBASE_CONFIG);
 
   const auth = authMod.getAuth(app);
-  const db = fsMod.getFirestore(app);
+  let db;
+  try {
+    db = fsMod.initializeFirestore(app, {
+      experimentalAutoDetectLongPolling: true,
+      useFetchStreams: false,
+    });
+  } catch {
+    db = fsMod.getFirestore(app);
+  }
   const rtdb = rtdbMod.getDatabase(app);
 
   fb = { app, auth, db, rtdb, modules };
@@ -532,18 +540,27 @@ export async function syncServerTime() {
       const { doc, setDoc, getDoc, serverTimestamp } = fb.modules.fsMod;
       const syncRef = doc(fb.db, 'timeSync', fb.auth.currentUser.uid);
       const t0 = performance.now();
-      await setDoc(syncRef, { syncedAt: serverTimestamp() }, { merge: true });
-      const snap = await getDoc(syncRef);
-      const t1 = performance.now();
-      const ts = snap.data()?.syncedAt;
-      if (ts && typeof ts.toMillis === 'function') {
-        const rttHalf = Math.round((t1 - t0) / 2);
-        const serverNowMs = ts.toMillis() + rttHalf;
-        setServerTimeAnchor(serverNowMs, 'firestore', true);
-        return { source: 'firestore', serverNowMs };
-      }
+      const result = await Promise.race([
+        (async () => {
+          await setDoc(syncRef, { syncedAt: serverTimestamp() }, { merge: true });
+          const snap = await getDoc(syncRef);
+          const t1 = performance.now();
+          const ts = snap.data()?.syncedAt;
+          if (ts && typeof ts.toMillis === 'function') {
+            const rttHalf = Math.round((t1 - t0) / 2);
+            const serverNowMs = ts.toMillis() + rttHalf;
+            setServerTimeAnchor(serverNowMs, 'firestore', true);
+            return { source: 'firestore', serverNowMs };
+          }
+          return null;
+        })(),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error('Firestore timeSync timeout')), 5000)
+        ),
+      ]);
+      if (result) return result;
     } catch (err) {
-      console.error('[Firebase] Firestore serverTimestamp fallback failed:', err);
+      console.warn('[Firebase] Firestore serverTimestamp fallback unavailable:', err?.code || err?.message || err);
     }
   }
 
@@ -676,6 +693,47 @@ export async function signOutUser() {
 /* ==========================================================================
    ملفات المستخدمين (مع حماية منع ترقية الدور نهائياً)
    ========================================================================== */
+const FB_PROFILE_CACHE_PREFIX = 'asmaa_fb_profile_cache_v1_';
+
+function isFirestoreOfflineError(err) {
+  const code = String(err?.code || '').toLowerCase();
+  const msg = String(err?.message || '').toLowerCase();
+  return (
+    code === 'unavailable' ||
+    code === 'deadline-exceeded' ||
+    msg.includes('client is offline') ||
+    msg.includes('could not reach') ||
+    msg.includes('backend didn\'t respond')
+  );
+}
+
+function cacheFirebaseProfile(uid, profile) {
+  if (!uid || !profile) return;
+  try {
+    const slim = {
+      ...profile,
+      avatarPhoto:
+        typeof profile.avatarPhoto === 'string' && profile.avatarPhoto.length <= 40000
+          ? profile.avatarPhoto
+          : '',
+      updatedAt: Date.now(),
+    };
+    localStorage.setItem(FB_PROFILE_CACHE_PREFIX + uid, JSON.stringify(slim));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function readCachedFirebaseProfile(uid) {
+  if (!uid) return null;
+  try {
+    const raw = localStorage.getItem(FB_PROFILE_CACHE_PREFIX + uid);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function getUserProfile(uid) {
   if (!uid) return null;
 
@@ -693,13 +751,29 @@ export async function getUserProfile(uid) {
       if (!snap.exists()) return null;
       const data = snap.data();
       const verifiedEmail = fb.auth?.currentUser?.email || data.email || '';
-      return {
+      const normalized = {
         ...data,
         uid,
         role: normalizeLoadedRole(verifiedEmail, data.role),
       };
+      cacheFirebaseProfile(uid, normalized);
+      return normalized;
     } catch (err) {
-      console.error('[Firestore] getUserProfile error:', err);
+      if (isFirestoreOfflineError(err)) {
+        console.warn('[Firestore] getUserProfile offline:', err?.message || err);
+        const cached = readCachedFirebaseProfile(uid);
+        if (cached) {
+          const verifiedEmail = fb.auth?.currentUser?.email || cached.email || '';
+          return {
+            ...cached,
+            uid,
+            role: normalizeLoadedRole(verifiedEmail, cached.role),
+            fromOfflineCache: true,
+          };
+        }
+      } else {
+        console.error('[Firestore] getUserProfile error:', err);
+      }
       throw new Error(formatFirebaseError(err, 'تعذّرت قراءة ملف المستخدم'));
     }
   }
@@ -783,6 +857,7 @@ export async function saveUserProfile(user, profileInput) {
         },
         { merge: true }
       );
+      cacheFirebaseProfile(user.uid, payload);
       return payload;
     } catch (err) {
       console.error('[Firestore] saveUserProfile error:', err);

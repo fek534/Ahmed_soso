@@ -233,6 +233,7 @@ export function createHumanAvatar(options = {}) {
     gender = '',
     textures,
     withTorch = role === 'asmaa',
+    withHeadphones = false,
   } = options;
 
   const isAsmaa = role === 'asmaa';
@@ -684,6 +685,60 @@ export function createHumanAvatar(options = {}) {
   smile.rotation.z = Math.PI;
   headPivot.add(smile);
 
+  // سماعات DJ ملكية احترافية (عند تفعيل withHeadphones)
+  if (withHeadphones) {
+    const hpMat = new THREE.MeshStandardMaterial({
+      color: 0x1b1716,
+      roughness: 0.34,
+      metalness: 0.45,
+    });
+    const hpPadMat = new THREE.MeshStandardMaterial({
+      color: 0x3b222a,
+      roughness: 0.72,
+      metalness: 0.08,
+    });
+    const hpBand = new THREE.Mesh(
+      new THREE.TorusGeometry(0.168, 0.017, 10, 24, Math.PI),
+      goldMat
+    );
+    hpBand.position.set(0, 0.215, 0);
+    headPivot.add(hpBand);
+
+    const hpBandPad = new THREE.Mesh(
+      new THREE.TorusGeometry(0.156, 0.014, 8, 20, Math.PI * 0.66),
+      hpPadMat
+    );
+    hpBandPad.position.set(0, 0.222, 0);
+    hpBandPad.rotation.z = Math.PI * 0.17;
+    headPivot.add(hpBandPad);
+
+    for (const side of [-1, 1]) {
+      const cup = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.068, 0.068, 0.046, 16),
+        hpMat
+      );
+      cup.rotation.z = Math.PI / 2;
+      cup.position.set(side * 0.166, 0.195, 0.005);
+      headPivot.add(cup);
+
+      const cupPad = new THREE.Mesh(
+        new THREE.TorusGeometry(0.056, 0.014, 8, 16),
+        hpPadMat
+      );
+      cupPad.rotation.y = Math.PI / 2;
+      cupPad.position.set(side * 0.145, 0.195, 0.005);
+      headPivot.add(cupPad);
+
+      const cupRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.044, 0.008, 8, 16),
+        goldMat
+      );
+      cupRing.rotation.y = Math.PI / 2;
+      cupRing.position.set(side * 0.19, 0.195, 0.005);
+      headPivot.add(cupRing);
+    }
+  }
+
   // ==================== الذراعان (كتف + كوع) ====================
   function buildArm(side) {
     const shoulder = new THREE.Group();
@@ -880,6 +935,8 @@ export function createHumanAvatar(options = {}) {
   let isSpeaking = false;
   let seatTargetHeight = 0.5;
   let currentHipY = STAND_HIP_Y;
+  let djBpm = 118;
+  let djIsPlaying = true;
   const JUMP_DURATION = 0.85;
 
   function setPose(nextPose, meta = {}) {
@@ -891,6 +948,17 @@ export function createHumanAvatar(options = {}) {
     if (typeof meta.seatY === 'number') {
       seatTargetHeight = meta.seatY;
     }
+    if (typeof meta.bpm === 'number' && meta.bpm > 0) {
+      djBpm = meta.bpm;
+    }
+    if (typeof meta.isPlaying === 'boolean') {
+      djIsPlaying = meta.isPlaying;
+    }
+  }
+
+  function setDjMood({ bpm, isPlaying } = {}) {
+    if (typeof bpm === 'number' && bpm > 0) djBpm = bpm;
+    if (typeof isPlaying === 'boolean') djIsPlaying = isPlaying;
   }
 
   function setSpeaking(active) {
@@ -1307,6 +1375,50 @@ export function createHumanAvatar(options = {}) {
       return;
     }
 
+    if (activePose === 'dj') {
+      const bpmHz = Math.max(0.8, Math.min(2.8, djBpm / 60));
+      const beatPhase = danceClock * bpmHz * Math.PI * 2;
+      const energy = djIsPlaying ? 1.0 : 0.22;
+      const bob = Math.abs(Math.sin(beatPhase * 0.5)) * 0.045 * energy;
+      const sway = Math.sin(beatPhase * 0.25) * energy;
+
+      currentHipY = THREE.MathUtils.damp(currentHipY, STAND_HIP_Y - 0.015 + bob * 0.65, 12, dt);
+      pelvis.position.y = currentHipY;
+      pelvis.position.x = THREE.MathUtils.damp(pelvis.position.x, sway * 0.035, 8, dt);
+      dampAngle(pelvis, 'y', sway * 0.08, 7, dt);
+      dampAngle(pelvis, 'z', sway * 0.025, 7, dt);
+
+      dampAngle(rightLeg.hip, 'x', 0.02, 10, dt);
+      dampAngle(leftLeg.hip, 'x', 0.02, 10, dt);
+      dampAngle(rightLeg.knee, 'x', 0.05 + bob * 1.4, 10, dt);
+      dampAngle(leftLeg.knee, 'x', 0.05 + bob * 1.4, 10, dt);
+      dampAngle(rightLeg.hip, 'z', -0.05, 10, dt);
+      dampAngle(leftLeg.hip, 'z', 0.05, 10, dt);
+
+      // حركة الجذع والرأس على الإيقاع
+      dampAngle(torso, 'x', 0.08 + bob * 0.85, 10, dt);
+      dampAngle(torso, 'y', -sway * 0.14, 8, dt);
+      dampAngle(headPivot, 'x', 0.06 + Math.sin(beatPhase) * 0.12 * energy, 14, dt);
+      dampAngle(headPivot, 'y', Math.sin(beatPhase * 0.5) * 0.16 * energy, 8, dt);
+      dampAngle(headPivot, 'z', sway * 0.08, 8, dt);
+
+      // حركة الذراعين فوق أسطوانات الفينيل والخلاط المركزي
+      const scratchL = Math.sin(beatPhase * 1.0) * 0.22 * energy;
+      const mixR = Math.cos(beatPhase * 0.75) * 0.24 * energy;
+      const liftL = djIsPlaying ? Math.max(0, Math.sin(beatPhase * 0.25)) * 0.18 : 0;
+
+      dampAngle(leftArm.shoulder, 'x', -1.04 + scratchL * 0.65 - liftL, 12, dt);
+      dampAngle(leftArm.shoulder, 'z', 0.24 + Math.cos(beatPhase * 0.5) * 0.18 * energy, 10, dt);
+      dampAngle(leftArm.elbow, 'x', -0.44 + scratchL * 0.5, 12, dt);
+      dampAngle(leftArm.elbow, 'z', 0.16, 10, dt);
+
+      dampAngle(rightArm.shoulder, 'x', -1.02 + mixR * 0.62, 12, dt);
+      dampAngle(rightArm.shoulder, 'z', -0.22 - Math.sin(beatPhase * 0.5) * 0.2 * energy, 10, dt);
+      dampAngle(rightArm.elbow, 'x', -0.48 + mixR * 0.45, 12, dt);
+      dampAngle(rightArm.elbow, 'z', -0.14, 10, dt);
+      return;
+    }
+
     // حالة الوقوف أو التلويح
     currentHipY = THREE.MathUtils.damp(currentHipY, STAND_HIP_Y + breath * 0.008, 8, dt);
     pelvis.position.y = currentHipY;
@@ -1376,6 +1488,7 @@ export function createHumanAvatar(options = {}) {
   return {
     root,
     setPose,
+    setDjMood,
     getPose: () => pose,
     getJumpSeq: () => jumpSeq,
     setSpeaking,

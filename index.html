@@ -354,6 +354,32 @@
           </button>
 
           <button
+            id="btn-hud-friends-jam"
+            type="button"
+            class="icon-btn dj-jam-hud-btn"
+            aria-label="الأصدقاء المتصلون والاستماع المشترك"
+            title="الأصدقاء المتصلون — استماع مشترك"
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
+              <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z" />
+              <path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" />
+            </svg>
+          </button>
+
+          <button
+            id="btn-hud-spotify"
+            type="button"
+            class="icon-btn dj-spotify-hud-btn"
+            aria-label="مشغّل سبوتيفاي"
+            title="فتح سبوتيفاي في محطة الموسيقى"
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+              <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm4.58 14.42a.62.62 0 0 1-.86.2c-2.35-1.44-5.31-1.76-8.8-.96a.62.62 0 1 1-.28-1.22c3.82-.87 7.1-.5 9.74 1.12a.62.62 0 0 1 .2.86zm1.22-2.72a.78.78 0 0 1-1.07.26c-2.69-1.65-6.79-2.13-9.97-1.17a.78.78 0 0 1-.45-1.49c3.63-1.1 8.15-.57 11.23 1.33a.78.78 0 0 1 .26 1.07zm.1-2.83c-3.22-1.91-8.54-2.09-11.62-1.16a.93.93 0 1 1-.54-1.79c3.54-1.07 9.42-.86 13.11 1.33a.93.93 0 0 1-.95 1.62z"/>
+            </svg>
+          </button>
+
+          <button
             id="btn-logout"
             type="button"
             class="icon-btn icon-btn-logout"
@@ -914,7 +940,7 @@
         <button type="button" class="modal-close-btn" data-close-modal="dj-booth-modal" aria-label="إغلاق">✕</button>
         <div class="dj-header">
           <div>
-            <p class="royal-eyebrow">بث موسيقي متزامن لحظياً مع جميع الحاضرين</p>
+            <p class="royal-eyebrow">تشغيل أغانٍ كاملة + قائمة اقتراحات تلقائية</p>
             <h2 id="dj-modal-title" class="modal-title dj-title">محطة الموسيقى — DJ</h2>
           </div>
           <div id="dj-eq-indicator" class="dj-eq-indicator" aria-hidden="true">
@@ -922,18 +948,82 @@
           </div>
         </div>
 
+        <!-- Mode Toggle: Global Shared Room Stream vs Personal Solo Listening -->
+        <div class="dj-mode-switch" role="group" aria-label="وضع الاستماع">
+          <button id="dj-mode-hall" type="button" class="dj-mode-btn is-active" aria-pressed="true">
+            <span>بث القاعة (للجميع)</span>
+          </button>
+          <button id="dj-mode-solo" type="button" class="dj-mode-btn" aria-pressed="false">
+            <span>استماع فردي (أنا فقط)</span>
+          </button>
+        </div>
+
+        <div id="dj-solo-banner" class="dj-solo-banner hidden">
+          <span>🎧 وضع الاستماع الفردي نشط — أي تشغيل أو تخطي لك وحدك ولا يؤثر على القاعة.</span>
+          <div class="dj-banner-actions">
+            <button id="dj-btn-invite-friend" type="button" class="btn-royal-primary btn-sm">دعوة صديق للاستماع معي</button>
+            <button id="dj-btn-return-hall" type="button" class="btn-secondary-gold btn-sm">العودة لبث القاعة</button>
+          </div>
+        </div>
+
+        <div id="dj-private-banner" class="dj-private-banner hidden">
+          <div class="dj-private-banner-top">
+            <strong id="dj-private-members-text" class="dj-private-badge" dir="auto">🎧 جلسة خاصة مع: —</strong>
+            <label id="dj-private-allow-all-wrap" class="dj-private-toggle hidden">
+              <input id="dj-private-allow-all" type="checkbox" />
+              <span>السماح للكل بالتحكم</span>
+            </label>
+          </div>
+          <div class="dj-banner-actions">
+            <button id="dj-btn-private-invite" type="button" class="btn-secondary-gold btn-sm">دعوة صديق للاستماع معي</button>
+            <button id="dj-btn-leave-private" type="button" class="btn-secondary-gold btn-sm dj-leave-private-btn">مغادرة الجلسة الخاصة / العودة لبث القاعة</button>
+          </div>
+        </div>
+
+        <div id="dj-invite-panel" class="dj-invite-panel hidden" aria-label="قائمة الأصدقاء المتصلين">
+          <div class="dj-invite-panel-head">
+            <strong>المتصلون الآن — استماع مشترك</strong>
+            <button id="dj-btn-invite-close" type="button" class="dj-invite-close-btn" aria-label="إغلاق قائمة الأصدقاء">✕</button>
+          </div>
+          <div id="dj-online-friends-list" class="dj-online-friends-list hidden"></div>
+          <p id="dj-online-friends-empty" class="dj-empty-note">لا يوجد لاعبون آخرون متصلون الآن في القصر.</p>
+        </div>
+
+        <!-- Unified Full-Song Search Bar (YouTube Search / YouTube URL / Spotify URL) -->
+        <form id="dj-search-form" class="dj-search-bar" autocomplete="off">
+          <div class="dj-search-input-wrap">
+            <input
+              id="dj-search-input"
+              type="text"
+              class="dj-search-input"
+              dir="auto"
+              placeholder="ابحث عن اسم الأغنية أو الصق رابط يوتيوب/سبوتيفاي..."
+              aria-label="ابحث عن اسم الأغنية أو الصق رابط يوتيوب أو سبوتيفاي"
+            />
+            <button id="dj-btn-search-clear" type="button" class="dj-search-clear hidden" aria-label="مسح البحث">✕</button>
+          </div>
+          <button id="dj-btn-search" type="submit" class="btn-royal-primary dj-search-submit">بحث</button>
+        </form>
+        <p id="dj-search-status" class="dj-search-status hidden" role="status"></p>
+        <div id="dj-search-results" class="dj-search-results hidden"></div>
+
         <!-- Now Playing Card -->
         <div class="dj-now-card">
           <div class="dj-now-top">
             <div class="dj-now-info">
-              <span id="dj-now-mood" class="dj-mood-label">احتفالي دافئ</span>
-              <h3 id="dj-now-title" class="dj-now-title">عيد ميلاد ملكي</h3>
-              <p id="dj-now-subtitle" class="dj-now-sub">صندوق موسيقى Happy Birthday دافئ</p>
-              <span id="dj-now-updated-by" class="dj-now-meta">موسيقى الحفلة الافتراضية</span>
+              <div class="dj-now-badges">
+                <span id="dj-now-mood" class="dj-mood-label">احتفالي دافئ</span>
+                <span id="dj-now-source-badge" class="dj-source-badge is-builtin">مدمج</span>
+                <span id="dj-mode-badge" class="dj-mode-pill is-hall">بث القاعة للجميع</span>
+              </div>
+              <h3 id="dj-now-title" class="dj-now-title" dir="auto">عيد ميلاد ملكي</h3>
+              <p id="dj-now-subtitle" class="dj-now-sub" dir="auto">صندوق موسيقى Happy Birthday دافئ</p>
+              <span id="dj-now-updated-by" class="dj-now-meta" dir="auto">موسيقى الحفلة الافتراضية</span>
             </div>
           </div>
 
-          <div class="dj-progress-wrap">
+          <!-- Progress Bar (Built-in & Local Audio) -->
+          <div id="dj-progress-wrap" class="dj-progress-wrap">
             <span id="dj-time-current" class="tabular-nums">00:00</span>
             <div class="dj-progress-track">
               <div id="dj-progress-fill" class="dj-progress-fill"></div>
@@ -941,13 +1031,108 @@
             <span id="dj-time-total" class="tabular-nums">00:14</span>
           </div>
 
-          <!-- Host / Admin Playback Controls -->
-          <div id="dj-host-controls" class="dj-host-controls hidden">
-            <button id="dj-btn-prev" type="button" class="btn-secondary-gold btn-sm">السابق</button>
-            <button id="dj-btn-play-pause" type="button" class="btn-royal-primary btn-sm">إيقاف مؤقت للجميع</button>
-            <button id="dj-btn-next" type="button" class="btn-secondary-gold btn-sm">التالي</button>
+          <!-- Active YouTube Full-Song Embedded Player -->
+          <div id="dj-youtube-player-wrap" class="dj-youtube-player-box hidden">
+            <div class="dj-spotify-toolbar">
+              <div class="dj-youtube-toolbar-title">
+                <svg class="dj-youtube-logo-sm" viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true">
+                  <path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31 31 0 0 0 0 12a31 31 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 12a31 31 0 0 0-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/>
+                </svg>
+                <span>يوتيوب — أغنية كاملة</span>
+              </div>
+              <div class="dj-spotify-toolbar-actions">
+                <a
+                  id="dj-youtube-open-app"
+                  class="dj-youtube-link-btn"
+                  href="https://www.youtube.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  فتح في يوتيوب
+                </a>
+                <button id="dj-btn-pin-youtube" type="button" class="dj-spotify-pin-btn" title="تصغير وتثبيت المشغّل أثناء التجول">
+                  تثبيت أثناء التجول
+                </button>
+              </div>
+            </div>
+            <div class="dj-youtube-embed-wrap">
+              <iframe
+                id="dj-youtube-iframe"
+                title="مشغّل يوتيوب للأغاني الكاملة"
+                src="about:blank"
+                allow="autoplay; accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowfullscreen
+                referrerpolicy="strict-origin-when-cross-origin"
+              ></iframe>
+            </div>
           </div>
-          <p id="dj-guest-hint" class="dj-guest-hint">أسماء والإدارة تتحكمان بالتشغيل والتخطي للجميع — يمكنك اقتراح الأغنية التالية بالأسفل وضبط صوت جهازك.</p>
+
+          <!-- Active Spotify Mini Player (Secondary — 30s Preview Notice) -->
+          <div id="dj-spotify-player-wrap" class="dj-spotify-player-box hidden">
+            <div class="dj-spotify-toolbar">
+              <div class="dj-spotify-toolbar-title">
+                <svg class="dj-spotify-logo-sm" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+                  <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm4.58 14.42a.62.62 0 0 1-.86.2c-2.35-1.44-5.31-1.76-8.8-.96a.62.62 0 1 1-.28-1.22c3.82-.87 7.1-.5 9.74 1.12a.62.62 0 0 1 .2.86zm1.22-2.72a.78.78 0 0 1-1.07.26c-2.69-1.65-6.79-2.13-9.97-1.17a.78.78 0 0 1-.45-1.49c3.63-1.1 8.15-.57 11.23 1.33a.78.78 0 0 1 .26 1.07zm.1-2.83c-3.22-1.91-8.54-2.09-11.62-1.16a.93.93 0 1 1-.54-1.79c3.54-1.07 9.42-.86 13.11 1.33a.93.93 0 0 1-.95 1.62z"/>
+                </svg>
+                <span>سبوتيفاي (معاينة 30 ثانية)</span>
+              </div>
+              <div class="dj-spotify-toolbar-actions">
+                <a
+                  id="dj-spotify-open-app"
+                  class="dj-spotify-link-btn"
+                  href="https://open.spotify.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  فتح في تطبيق سبوتيفاي
+                </a>
+                <button id="dj-btn-pin-spotify" type="button" class="dj-spotify-pin-btn" title="تثبيت المشغّل المصغّر أثناء التجول">
+                  تثبيت أثناء التجول
+                </button>
+              </div>
+            </div>
+            <p class="dj-spotify-preview-note">معاينة 30 ثانية - لسبوتيفاي الكامل افتح التطبيق أو ابحث في يوتيوب بالأعلى لتشغيل الأغنية كاملة.</p>
+            <div id="dj-spotify-embed-frame" class="dj-spotify-embed-wrap">
+              <iframe
+                id="dj-spotify-iframe"
+                title="مشغّل سبوتيفاي المصغّر"
+                src="about:blank"
+                allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+                loading="lazy"
+                referrerpolicy="no-referrer-when-downgrade"
+              ></iframe>
+            </div>
+          </div>
+
+          <!-- Exit Local Override Button -->
+          <div id="dj-local-active-bar" class="dj-local-active-bar hidden">
+            <span>يُشغَّل الآن ملف محلي على جهازك فقط.</span>
+            <button id="dj-btn-exit-local" type="button" class="btn-secondary-gold btn-sm">العودة لبث القاعة</button>
+          </div>
+
+          <!-- Explicit Playback Controls (Locked for regular guests in Global Hall mode) -->
+          <div id="dj-host-controls" class="dj-host-controls" role="group" aria-label="أزرار التحكم بالتشغيل">
+            <button id="dj-btn-prev" type="button" class="btn-secondary-gold btn-sm dj-ctrl-btn" aria-label="الأغنية السابقة">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
+                <path d="M6 5h2v14H6V5zm3.5 7 9.5 6V6l-9.5 6z"/>
+              </svg>
+              <span>السابق</span>
+            </button>
+            <button id="dj-btn-play-pause" type="button" class="btn-royal-primary btn-sm dj-ctrl-btn dj-ctrl-main" aria-label="تشغيل أو إيقاف">
+              <span id="dj-play-pause-icon" aria-hidden="true">⏸</span>
+              <span id="dj-play-pause-label">إيقاف</span>
+            </button>
+            <button id="dj-btn-next" type="button" class="btn-secondary-gold btn-sm dj-ctrl-btn" aria-label="الأغنية التالية">
+              <span>التالي</span>
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
+                <path d="M16 5h2v14h-2V5zM5 18l9.5-6L5 6v12z"/>
+              </svg>
+            </button>
+          </div>
+          <div id="dj-guest-hint" class="dj-guest-lock-bar hidden">
+            <span>🔒 أزرار بث القاعة خاص بالمضيفة فقط — يمكنك إضافة أي أغنية للاقتراحات فوراً.</span>
+            <button id="dj-btn-switch-solo-hint" type="button" class="btn-secondary-gold btn-sm">استماع فردي خاص بي</button>
+          </div>
         </div>
 
         <!-- Individual Device Mute / Volume -->
@@ -958,25 +1143,180 @@
           <button id="dj-btn-mute" type="button" class="btn-secondary-gold btn-sm">كتم جهازي</button>
         </div>
 
-        <!-- Queue / Guest Suggestions -->
-        <div class="dj-section">
-          <div class="dj-section-head">
-            <h3>المقترحات التالية</h3>
-            <span id="dj-queue-count" class="dj-count tabular-nums">0</span>
-          </div>
-          <div id="dj-queue-list" class="dj-queue-list hidden"></div>
-          <p id="dj-queue-empty" class="dj-empty-note">لا توجد مقترحات الآن — اضغط «اقترح التالي» بجانب أي أغنية.</p>
+        <!-- Navigation Tabs -->
+        <div class="dj-tabs" role="tablist" aria-label="مصادر الموسيقى">
+          <button id="dj-tab-playlist" type="button" class="dj-tab is-active" role="tab" aria-selected="true" aria-controls="dj-panel-playlist" data-dj-tab="playlist">
+            الاقتراحات والقائمة
+          </button>
+          <button id="dj-tab-local" type="button" class="dj-tab" role="tab" aria-selected="false" aria-controls="dj-panel-local" data-dj-tab="local">
+            رفع MP3
+          </button>
+          <button id="dj-tab-spotify" type="button" class="dj-tab dj-tab-spotify" role="tab" aria-selected="false" aria-controls="dj-panel-spotify" data-dj-tab="spotify">
+            <svg class="dj-spotify-logo-sm" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
+              <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm4.58 14.42a.62.62 0 0 1-.86.2c-2.35-1.44-5.31-1.76-8.8-.96a.62.62 0 1 1-.28-1.22c3.82-.87 7.1-.5 9.74 1.12a.62.62 0 0 1 .2.86zm1.22-2.72a.78.78 0 0 1-1.07.26c-2.69-1.65-6.79-2.13-9.97-1.17a.78.78 0 0 1-.45-1.49c3.63-1.1 8.15-.57 11.23 1.33a.78.78 0 0 1 .26 1.07zm.1-2.83c-3.22-1.91-8.54-2.09-11.62-1.16a.93.93 0 1 1-.54-1.79c3.54-1.07 9.42-.86 13.11 1.33a.93.93 0 0 1-.95 1.62z"/>
+            </svg>
+            <span>سبوتيفاي</span>
+          </button>
         </div>
 
-        <!-- Built-in Festive Playlist -->
-        <div class="dj-section">
-          <div class="dj-section-head">
-            <h3>قائمة الأغاني الاحتفالية</h3>
+        <!-- Tab Panel 1: Collaborative Auto-Play Queue & Built-in Playlist -->
+        <div id="dj-panel-playlist" class="dj-tab-panel" role="tabpanel" aria-labelledby="dj-tab-playlist">
+          <div class="dj-section">
+            <div class="dj-section-head">
+              <h3>قائمة الاقتراحات والتشغيل التلقائي</h3>
+              <span id="dj-queue-count" class="dj-count tabular-nums">0</span>
+            </div>
+            <p class="dj-note-muted">أي ضيف يقدر يبحث ويضغط «إضافة للاقتراحات» بدون موافقة — وتشتغل الأغنية التالية تلقائياً عند انتهاء الحالية.</p>
+            <div id="dj-queue-list" class="dj-queue-list hidden"></div>
+            <p id="dj-queue-empty" class="dj-empty-note">قائمة الاقتراحات فارغة الآن — ابحث عن أغنية كاملة بالأعلى أو أضف من القائمة.</p>
           </div>
-          <div id="dj-playlist" class="dj-playlist"></div>
+
+          <div class="dj-section">
+            <div class="dj-section-head">
+              <h3>الأغاني الاحتفالية المدمجة</h3>
+            </div>
+            <div id="dj-playlist" class="dj-playlist"></div>
+          </div>
+        </div>
+
+        <!-- Tab Panel 2: Local MP3/WAV Upload (Solo / Personal) -->
+        <div id="dj-panel-local" class="dj-tab-panel hidden" role="tabpanel" aria-labelledby="dj-tab-local">
+          <div class="dj-upload-box">
+            <div class="dj-upload-head">
+              <div>
+                <h3>رفع أغنية من جهازك (MP3 / WAV) — استماع فردي</h3>
+                <p class="dj-note-muted">
+                  تعمل الملفات المحلية على جهازك فقط عبر رابط مؤقت (Blob URL) وتنتقل تلقائياً عند الانتهاء دون التأثير على باقي القاعة. لتشغيل أغنية كاملة للجميع استخدم البحث بالأعلى (يوتيوب).
+                </p>
+              </div>
+              <input id="dj-local-file-input" type="file" accept="audio/*" multiple class="sr-only" />
+              <button id="dj-btn-upload-local" type="button" class="btn-royal-primary btn-sm">رفع أغنية</button>
+            </div>
+
+            <div class="dj-local-controls-row">
+              <audio id="dj-local-audio" class="dj-local-audio hidden" controls preload="metadata" playsinline webkit-playsinline></audio>
+              <button id="dj-local-next" type="button" class="btn-secondary-gold btn-sm hidden">تخطي الملف الحالي</button>
+            </div>
+          </div>
+
+          <div class="dj-section">
+            <div class="dj-section-head">
+              <h3>أغاني جهازك المرفوعة</h3>
+              <span id="dj-local-count" class="dj-count tabular-nums">0</span>
+            </div>
+            <div id="dj-local-list" class="dj-local-list hidden"></div>
+            <p id="dj-local-empty" class="dj-empty-note">لم ترفع أي ملف صوتي بعد — اضغط «رفع أغنية» لاختيار ملف MP3 أو WAV.</p>
+          </div>
+        </div>
+
+        <!-- Tab Panel 3: Spotify Link (Secondary — 30-second preview notice) -->
+        <div id="dj-panel-spotify" class="dj-tab-panel hidden" role="tabpanel" aria-labelledby="dj-tab-spotify">
+          <div class="dj-spotify-form">
+            <p class="dj-spotify-preview-note is-strong">
+              ⚠ معاينة 30 ثانية - لسبوتيفاي الكامل افتح التطبيق. لتشغيل الأغنية كاملة داخل القصر للجميع بدون تسجيل دخول، استخدم شريط البحث بالأعلى (يوتيوب).
+            </p>
+            <label for="dj-spotify-url-input" class="dj-field-label">رابط سبوتيفاي</label>
+            <input
+              id="dj-spotify-url-input"
+              type="url"
+              class="dj-input"
+              dir="ltr"
+              placeholder="https://open.spotify.com/track/..."
+              autocomplete="off"
+              spellcheck="false"
+            />
+
+            <label for="dj-spotify-title-input" class="dj-field-label">اسم اختياري للعرض في قائمة الاقتراحات</label>
+            <input
+              id="dj-spotify-title-input"
+              type="text"
+              class="dj-input"
+              dir="auto"
+              maxlength="80"
+              placeholder="مثال: أغنية عيد ميلاد سعيد"
+            />
+
+            <p id="dj-spotify-error" class="dj-error hidden" role="alert"></p>
+
+            <div class="dj-spotify-actions">
+              <button id="dj-btn-spotify-play" type="button" class="btn-royal-primary btn-sm">تشغيل الآن</button>
+              <button id="dj-btn-spotify-queue" type="button" class="btn-secondary-gold btn-sm">إضافة للاقتراحات</button>
+            </div>
+          </div>
+
+          <div class="dj-section">
+            <div class="dj-section-head">
+              <h3>روابط سبوتيفاي في قائمة الاقتراحات</h3>
+              <span id="dj-spotify-queue-count" class="dj-count tabular-nums">0</span>
+            </div>
+            <div id="dj-spotify-queue-list" class="dj-queue-list hidden"></div>
+            <p id="dj-spotify-queue-empty" class="dj-empty-note">لا توجد روابط سبوتيفاي في قائمة الاقتراحات الآن.</p>
+          </div>
         </div>
       </div>
     </section>
+
+    <!-- ==================== حوار التفاعل مع DJ Player ==================== -->
+    <section
+      id="dj-dialogue-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="dj-dialogue-title"
+    >
+      <div class="modal-card dj-dialogue-card">
+        <button class="modal-close" data-close-modal="dj-dialogue-modal" type="button" aria-label="إغلاق">×</button>
+        <span class="dj-dialogue-badge">🎧 التحدث مع الـ DJ</span>
+        <h2 id="dj-dialogue-title" class="dj-dialogue-title">DJ Player</h2>
+        <p class="dj-dialogue-sub">أهلاً بك في محطة الموسيقى! كيف أساعدك الآن؟</p>
+        <p id="dj-dialogue-now" class="dj-dialogue-now" dir="auto">♪ الآن: عيد ميلاد ملكي</p>
+
+        <div id="dj-dialogue-notice" class="dj-dialogue-notice hidden" role="status">
+          <span id="dj-dialogue-notice-text"></span>
+          <button id="dj-dialogue-btn-solo" type="button" class="btn-secondary-gold btn-sm">
+            التبديل للاستماع الفردي والتخطي
+          </button>
+        </div>
+
+        <div class="dj-dialogue-actions">
+          <button id="dj-dialogue-btn-change" type="button" class="btn-royal-primary">
+            تغيير الأغنية
+          </button>
+          <button id="dj-dialogue-btn-next" type="button" class="btn-secondary-gold">
+            الأغنية اللي بعدها
+          </button>
+          <button id="dj-dialogue-btn-close" type="button" class="btn-secondary-gold" data-close-modal="dj-dialogue-modal">
+            إغلاق
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Floating Pinned Mini Player (supports both YouTube full songs and Spotify while walking around) -->
+    <aside id="dj-spotify-floating" class="dj-spotify-floating hidden" dir="rtl" aria-label="المشغّل المصغّر المثبّت">
+      <div id="dj-float-head" class="dj-spotify-floating-head">
+        <div class="dj-spotify-floating-info">
+          <span id="dj-float-badge" class="dj-float-badge">♪</span>
+          <strong id="dj-float-title" dir="auto">مشغّل الموسيقى</strong>
+        </div>
+        <div class="dj-spotify-floating-actions">
+          <a id="dj-float-open-app" class="dj-float-btn" href="https://www.youtube.com" target="_blank" rel="noopener noreferrer" title="فتح في التطبيق">↗</a>
+          <button id="dj-float-minimize" type="button" class="dj-float-btn" title="تصغير أو توسيع المشغّل">−</button>
+          <button id="dj-float-expand" type="button" class="dj-float-btn" title="فتح محطة الموسيقى">⤢</button>
+          <button id="dj-float-close" type="button" class="dj-float-btn dj-float-close" title="إغلاق المشغّل المصغّر">✕</button>
+        </div>
+      </div>
+      <div id="dj-float-embed-wrap" class="dj-float-embed-wrap">
+        <iframe
+          id="dj-float-iframe"
+          title="مشغّل الموسيقى العائم"
+          src="about:blank"
+          allow="autoplay; accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          allowfullscreen
+          referrerpolicy="strict-origin-when-cross-origin"
+        ></iframe>
+      </div>
+    </aside>
 
     <!-- Synchronized Group Dance Invite Banner -->
     <div id="group-dance-banner" class="group-dance-banner hidden" role="status" aria-live="polite">
@@ -989,6 +1329,29 @@
         <button id="btn-dismiss-group-dance" type="button" class="btn-secondary-gold btn-sm">تجاهل</button>
       </div>
     </div>
+
+    <!-- Incoming Private Listening Invite / Request Banner -->
+    <div id="dj-listen-invite-banner" class="group-dance-banner dj-listen-invite-banner hidden" dir="rtl" role="alertdialog" aria-live="polite">
+      <div class="group-dance-banner-text">
+        <strong id="dj-listen-invite-title" dir="auto">🎧 دعوة للاستماع المشترك</strong>
+        <span id="dj-listen-invite-sub" dir="auto"></span>
+      </div>
+      <div class="group-dance-banner-actions">
+        <button id="dj-btn-invite-accept" type="button" class="btn-royal-primary btn-sm">موافق (استماع مشترك)</button>
+        <button id="dj-btn-invite-reject" type="button" class="btn-secondary-gold btn-sm">رفض</button>
+      </div>
+    </div>
+
+    <!-- Quick Online Friends & Solo Listening Popover -->
+    <aside id="friends-jam-popover" class="friends-jam-popover hidden" dir="rtl" aria-label="الأصدقاء المتصلون والاستماع المشترك">
+      <div class="dj-invite-panel-head">
+        <strong>🎧 المتصلون الآن</strong>
+        <button id="btn-friends-jam-close" type="button" class="dj-invite-close-btn" aria-label="إغلاق">✕</button>
+      </div>
+      <p class="dj-note-muted">من بجانبه 🎧 يستمع منفرداً الآن — يمكنك طلب الاستماع معه أو دعوته لجلسة خاصة.</p>
+      <div id="hud-online-friends-list" class="dj-online-friends-list hidden"></div>
+      <p id="hud-online-friends-empty" class="dj-empty-note">لا يوجد أصدقاء آخرون متصلون حالياً.</p>
+    </aside>
 
     <!-- Global Toast Notification Container -->
     <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>

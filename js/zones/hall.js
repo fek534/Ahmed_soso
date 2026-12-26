@@ -8,6 +8,7 @@
  */
 
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+import { createHumanAvatar } from '../avatar.js';
 
 const HALL_HALF_W = 10.6;
 const HALL_HALF_D = 11.4;
@@ -1280,9 +1281,9 @@ export function createCelebrationHallZone(textures) {
     metalness: 0.3,
   });
 
-  // منصة أرضية أنيقة مع حلقة توهّج أرضية تنبض مع الإيقاع
-  const djBaseStep = new THREE.Mesh(new THREE.BoxGeometry(4.15, 0.14, 1.45), djDarkMat);
-  djBaseStep.position.set(0, 0.07, 0);
+  // منصة أرضية أنيقة مع حلقة توهّج أرضية تنبض مع الإيقاع (ممتدة قليلاً للخلف لوقوف DJ Player)
+  const djBaseStep = new THREE.Mesh(new THREE.BoxGeometry(4.15, 0.14, 2.08), djDarkMat);
+  djBaseStep.position.set(0, 0.07, -0.32);
   djBaseStep.receiveShadow = true;
   djGroup.add(djBaseStep);
 
@@ -1523,7 +1524,7 @@ export function createCelebrationHallZone(textures) {
   colliders.push({
     minX: djX - 2.15,
     maxX: djX + 2.15,
-    minZ: djZ - 0.95,
+    minZ: djZ - 1.28,
     maxZ: djZ + 0.95,
   });
 
@@ -1537,8 +1538,32 @@ export function createCelebrationHallZone(textures) {
     radius: 3.1,
   });
 
+  // ==================== شخصية الـ DJ Player الملكية خلف المحطة ====================
+  const djNpc = createHumanAvatar({
+    displayName: 'DJ Player',
+    role: 'visitor',
+    avatarStyle: 'male_classic',
+    avatarColor: '#6d233a',
+    gender: 'male',
+    textures,
+    withTorch: false,
+    withHeadphones: true,
+  });
+  djNpc.root.position.set(0, 0.14, -0.78);
+  djNpc.root.rotation.y = 0; // مواجه لساحة الحفلة
+  djNpc.setPose('dj', { bpm: 112, isPlaying: true });
+  djGroup.add(djNpc.root);
+
+  const djNpcClickables = [];
+  djNpc.root.traverse((obj) => {
+    if (obj.isMesh) {
+      obj.userData = { ...(obj.userData || {}), djBooth: true, djNpc: true };
+      djNpcClickables.push(obj);
+    }
+  });
+
   function getDjBoothClickables() {
-    return [djDeskBody, djTopPlate, djFrontPanel, djSignPlane];
+    return [djDeskBody, djTopPlate, djFrontPanel, djSignPlane, ...djNpcClickables];
   }
 
   // ==================== باب الخروج المزدوج للعودة للبهو/الممر ====================
@@ -1627,6 +1652,10 @@ export function createCelebrationHallZone(textures) {
         n.mat.opacity = THREE.MathUtils.damp(n.mat.opacity, 0, 4, dt);
       }
     });
+
+    // تحريك DJ Player خلف الأسطوانات مع نبض الإيقاع
+    djNpc.setDjMood({ bpm: djLiveVisual.bpm || 112, isPlaying: playing });
+    djNpc.update(dt, 0, elapsedSec);
   }
 
   function getBounds() {
@@ -1652,6 +1681,7 @@ export function createCelebrationHallZone(textures) {
 
   function dispose() {
     hallDisposed = true;
+    djNpc.dispose();
     clearMemoryCards();
     for (const tex of disposableTextures) tex.dispose();
     const disposedGeos = new Set();
