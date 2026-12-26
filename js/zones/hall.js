@@ -838,6 +838,709 @@ export function createCelebrationHallZone(textures) {
     interactables.push(seatObj);
   });
 
+  // ==================== حائط ذكريات أسماء (3D تفاعلي ومضيء) ====================
+  const mwX = 5.8;
+  const mwZ = -5.6;
+  const mwRotY = -0.36;
+  const mwGroup = new THREE.Group();
+  mwGroup.position.set(mwX, 0, mwZ);
+  mwGroup.rotation.y = mwRotY;
+  root.add(mwGroup);
+
+  const mwWalnutMat = new THREE.MeshStandardMaterial({
+    color: 0x3b261b,
+    roughness: 0.48,
+    metalness: 0.14,
+  });
+  const mwBackingMat = new THREE.MeshStandardMaterial({
+    color: 0xf4ead8,
+    roughness: 0.92,
+    metalness: 0.02,
+  });
+  const mwGlowStripMat = new THREE.MeshStandardMaterial({
+    color: 0xffe49a,
+    emissive: 0xffc857,
+    emissiveIntensity: 1.05,
+    roughness: 0.25,
+    metalness: 0.2,
+  });
+
+  // قاعدة مزدوجة وأرجل خشبية/ذهبية تحمل الحائط بأناقة
+  const mwPlinth = new THREE.Mesh(new THREE.BoxGeometry(4.75, 0.22, 0.62), mwWalnutMat);
+  mwPlinth.position.set(0, 0.11, 0);
+  mwPlinth.castShadow = true;
+  mwPlinth.receiveShadow = true;
+  mwGroup.add(mwPlinth);
+
+  const mwPlinthTrim = new THREE.Mesh(new THREE.BoxGeometry(4.82, 0.05, 0.66), goldMat);
+  mwPlinthTrim.position.set(0, 0.23, 0);
+  mwGroup.add(mwPlinthTrim);
+
+  for (const lx of [-2.05, 2.05]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.02, 0.24), mwWalnutMat);
+    leg.position.set(lx, 0.72, 0);
+    leg.castShadow = true;
+    mwGroup.add(leg);
+
+    const footCap = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.3), goldMat);
+    footCap.position.set(lx, 0.28, 0);
+    mwGroup.add(footCap);
+  }
+
+  // إطار الجوز والذهب الرئيسي
+  const mwCenterY = 2.48;
+  const mwOuterW = 4.66;
+  const mwOuterH = 2.94;
+  const mwFrameBack = new THREE.Mesh(new THREE.BoxGeometry(mwOuterW, mwOuterH, 0.18), mwWalnutMat);
+  mwFrameBack.position.set(0, mwCenterY, -0.02);
+  mwFrameBack.castShadow = true;
+  mwFrameBack.receiveShadow = true;
+  mwGroup.add(mwFrameBack);
+
+  const mwGoldOuter = new THREE.Mesh(new THREE.BoxGeometry(mwOuterW - 0.12, mwOuterH - 0.12, 0.06), goldMat);
+  mwGoldOuter.position.set(0, mwCenterY, 0.06);
+  mwGroup.add(mwGoldOuter);
+
+  // لوحة الكتان الدافئة المضيئة لتعليق البطاقات
+  const mwBoardMesh = new THREE.Mesh(new THREE.PlaneGeometry(4.26, 2.52), mwBackingMat);
+  mwBoardMesh.position.set(0, mwCenterY, 0.098);
+  mwBoardMesh.userData = { memoryWallBoard: true };
+  mwGroup.add(mwBoardMesh);
+
+  // خطوط إضاءة دافئة محيطة بالإطار الداخلي
+  const stripTop = new THREE.Mesh(new THREE.BoxGeometry(4.32, 0.035, 0.04), mwGlowStripMat);
+  stripTop.position.set(0, mwCenterY + 1.29, 0.11);
+  mwGroup.add(stripTop);
+  const stripBottom = new THREE.Mesh(new THREE.BoxGeometry(4.32, 0.035, 0.04), mwGlowStripMat);
+  stripBottom.position.set(0, mwCenterY - 1.29, 0.11);
+  mwGroup.add(stripBottom);
+  const stripLeft = new THREE.Mesh(new THREE.BoxGeometry(0.035, 2.62, 0.04), mwGlowStripMat);
+  stripLeft.position.set(-2.15, mwCenterY, 0.11);
+  mwGroup.add(stripLeft);
+  const stripRight = new THREE.Mesh(new THREE.BoxGeometry(0.035, 2.62, 0.04), mwGlowStripMat);
+  stripRight.position.set(2.15, mwCenterY, 0.11);
+  mwGroup.add(stripRight);
+
+  // لافتة عنوان متوهجة أعلى الحائط
+  const mwTitleBundle = makeSignTexture(768, 176);
+  function drawMemoryWallTitle(count) {
+    const subtitle =
+      count === 0
+        ? 'اضغط لإضافة أول ذكرى لأسماء'
+        : count === 1
+          ? 'ذكرى واحدة معلّقة • اضغط للعرض والإضافة'
+          : `${count} ذكريات معلّقة • اضغط للعرض والإضافة`;
+    drawPlaqueSign(mwTitleBundle, 'حائط ذكريات أسماء', subtitle, '#3f1e29', '#f4d070');
+  }
+  drawMemoryWallTitle(0);
+  disposableTextures.push(mwTitleBundle.tex);
+
+  const mwHeaderBack = new THREE.Mesh(new THREE.BoxGeometry(3.52, 0.78, 0.12), goldMat);
+  mwHeaderBack.position.set(0, mwCenterY + 1.88, 0.04);
+  mwGroup.add(mwHeaderBack);
+
+  const mwHeaderPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.38, 0.68),
+    new THREE.MeshBasicMaterial({ map: mwTitleBundle.tex })
+  );
+  mwHeaderPlane.position.set(0, mwCenterY + 1.88, 0.11);
+  mwHeaderPlane.userData = { memoryWallBoard: true };
+  mwGroup.add(mwHeaderPlane);
+
+  // مصابيح Fairy Lights صغيرة تتلألأ حول الحائط
+  const mwBulbCount = 24;
+  const mwBulbGeo = new THREE.SphereGeometry(0.045, 6, 5);
+  const mwBulbMat = new THREE.MeshBasicMaterial({ color: 0xffeba8 });
+  const mwBulbs = new THREE.InstancedMesh(mwBulbGeo, mwBulbMat, mwBulbCount);
+  const mwDummy = new THREE.Object3D();
+  for (let i = 0; i < mwBulbCount; i++) {
+    let bx = 0;
+    let by = mwCenterY;
+    if (i < 8) {
+      bx = THREE.MathUtils.lerp(-2.12, 2.12, i / 7);
+      by = mwCenterY + 1.38;
+    } else if (i < 16) {
+      bx = THREE.MathUtils.lerp(-2.12, 2.12, (i - 8) / 7);
+      by = mwCenterY - 1.38;
+    } else if (i < 20) {
+      bx = -2.24;
+      by = THREE.MathUtils.lerp(mwCenterY - 0.92, mwCenterY + 0.92, (i - 16) / 3);
+    } else {
+      bx = 2.24;
+      by = THREE.MathUtils.lerp(mwCenterY - 0.92, mwCenterY + 0.92, (i - 20) / 3);
+    }
+    mwDummy.position.set(bx, by, 0.14);
+    mwDummy.scale.setScalar(1);
+    mwDummy.updateMatrix();
+    mwBulbs.setMatrixAt(i, mwDummy.matrix);
+  }
+  mwBulbs.instanceMatrix.needsUpdate = true;
+  mwGroup.add(mwBulbs);
+
+  // هالة ضوئية دافئة خفيفة تبرز الحائط داخل القاعة
+  const mwHaloMat = new THREE.SpriteMaterial({
+    map: textures.glowDot,
+    color: 0xffdd94,
+    transparent: true,
+    opacity: 0.24,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const mwHalo = new THREE.Sprite(mwHaloMat);
+  mwHalo.scale.set(6.4, 4.4, 1);
+  mwHalo.position.set(0, mwCenterY + 0.15, 0.2);
+  mwGroup.add(mwHalo);
+
+  const mwPointLight = new THREE.PointLight(0xffe0a3, 1.5, 6.2, 1.8);
+  mwPointLight.position.set(0, mwCenterY + 0.55, 1.05);
+  mwGroup.add(mwPointLight);
+
+  // حاوية البطاقات المثبّتة ثلاثية الأبعاد (4×3 = 12 بطاقة مرئية على الحائط)
+  const mwCardsGroup = new THREE.Group();
+  mwGroup.add(mwCardsGroup);
+  const mwCardGeo = new THREE.PlaneGeometry(0.92, 0.72);
+  const mwWelcomeGeo = new THREE.PlaneGeometry(2.15, 1.48);
+  const mwPinGeo = new THREE.SphereGeometry(0.032, 8, 6);
+  const mwPinColors = [0xb33a4a, 0xc89a3d, 0x2f6d61, 0x5c3c82];
+  const mwPinMats = mwPinColors.map(
+    (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.28, metalness: 0.55 })
+  );
+  let mwDynamicTextures = [];
+  let mwCardMeshes = [];
+  let mwRenderVersion = 0;
+  let hallDisposed = false;
+
+  function drawMemoryCardCanvas(bundle, memory, loadedImg = null) {
+    const { ctx, canvas, tex } = bundle;
+    const W = canvas.width;
+    const H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+
+    // خلفية البطاقة الورقية الكريمية مع ظل وحدود أنيقة
+    ctx.fillStyle = memory.authorRole === 'asmaa' ? '#fff7e8' : '#fffdf8';
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = memory.authorRole === 'asmaa' ? '#cfa042' : '#d8cab2';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, W - 6, H - 6);
+
+    // شريط علوي بلون الكاتب
+    ctx.fillStyle = memory.authorColor || '#8c6218';
+    ctx.fillRect(0, 0, W, 16);
+
+    if (memory.isWelcomePlaceholder) {
+      ctx.direction = 'rtl';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#5a2335';
+      ctx.font = 'bold 34px Cairo, "IBM Plex Sans Arabic", Tahoma, sans-serif';
+      ctx.fillText('أول ذكرى لأسماء تنتظرك', W / 2, H * 0.4);
+      ctx.fillStyle = '#6f5538';
+      ctx.font = '600 22px Cairo, "IBM Plex Sans Arabic", Tahoma, sans-serif';
+      ctx.fillText('اقترب واضغط لتكتب تهنئتك أو تضيف صورة', W / 2, H * 0.66);
+      tex.needsUpdate = true;
+      return;
+    }
+
+    let textTopY = 58;
+    // صورة مصغرة أعلى البطاقة إن وجدت
+    if (loadedImg) {
+      const boxX = 18;
+      const boxY = 26;
+      const boxW = W - 36;
+      const boxH = 120;
+      const imgAspect = loadedImg.width / Math.max(1, loadedImg.height);
+      const boxAspect = boxW / boxH;
+      let sx = 0;
+      let sy = 0;
+      let sw = loadedImg.width;
+      let sh = loadedImg.height;
+      if (imgAspect > boxAspect) {
+        sw = loadedImg.height * boxAspect;
+        sx = (loadedImg.width - sw) / 2;
+      } else {
+        sh = loadedImg.width / boxAspect;
+        sy = (loadedImg.height - sh) / 2;
+      }
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, boxW, boxH, 8);
+      ctx.clip();
+      ctx.drawImage(loadedImg, sx, sy, sw, sh, boxX, boxY, boxW, boxH);
+      ctx.restore();
+      textTopY = 166;
+    } else if (memory.hasPhoto) {
+      ctx.fillStyle = '#efe4d0';
+      ctx.fillRect(18, 26, W - 36, 92);
+      ctx.direction = 'rtl';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#8c6218';
+      ctx.font = '700 20px Cairo, sans-serif';
+      ctx.fillText('صورة مرفقة', W / 2, 72);
+      textTopY = 142;
+    }
+
+    // نص التهنئة مع دعم العربية والإنجليزية (RTL + التفاف أسطر)
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#241812';
+    ctx.font = loadedImg
+      ? '600 20px Cairo, "IBM Plex Sans Arabic", Tahoma, sans-serif'
+      : '600 23px Cairo, "IBM Plex Sans Arabic", Tahoma, sans-serif';
+
+    const maxLines = loadedImg ? 2 : 4;
+    const lineH = loadedImg ? 26 : 31;
+    const maxLineW = W - 40;
+    const rawWords = String(memory.text || '').replace(/\s+/g, ' ').trim().split(' ');
+    const lines = [];
+    let cur = '';
+    for (const w of rawWords) {
+      const candidate = cur ? `${cur} ${w}` : w;
+      if (ctx.measureText(candidate).width <= maxLineW) {
+        cur = candidate;
+      } else {
+        if (cur) lines.push(cur);
+        cur = w;
+        if (lines.length >= maxLines) break;
+      }
+    }
+    if (cur && lines.length < maxLines) lines.push(cur);
+    if (rawWords.join(' ').length > lines.join(' ').length && lines.length > 0) {
+      lines[lines.length - 1] = `${lines[lines.length - 1].slice(0, 28)}…`;
+    }
+    lines.forEach((ln, idx) => {
+      ctx.fillText(ln, W - 20, textTopY + idx * lineH);
+    });
+
+    // تذييل البطاقة: اسم الكاتب + أيقونات الوسائط
+    ctx.fillStyle = '#f2e8d6';
+    ctx.fillRect(4, H - 48, W - 8, 44);
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#5a2335';
+    ctx.font = 'bold 20px Cairo, "IBM Plex Sans Arabic", Tahoma, sans-serif';
+    const nameLabel = memory.authorRole === 'asmaa' ? `👑 ${memory.authorName}` : memory.authorName;
+    ctx.fillText(nameLabel.slice(0, 20), W - 16, H - 25);
+
+    const badges = [];
+    if (memory.hasPhoto) badges.push('صورة');
+    if (memory.hasVoice) badges.push('صوت');
+    if (badges.length) {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#8c6218';
+      ctx.font = '700 16px Cairo, "IBM Plex Sans Arabic", Tahoma, sans-serif';
+      ctx.fillText(badges.join(' • '), 16, H - 25);
+    }
+
+    tex.needsUpdate = true;
+  }
+
+  function clearMemoryCards() {
+    while (mwCardsGroup.children.length > 0) {
+      const child = mwCardsGroup.children[0];
+      mwCardsGroup.remove(child);
+      if (child.material && child.material !== mwPinMats[0] && !mwPinMats.includes(child.material)) {
+        child.material.dispose();
+      }
+    }
+    for (const tex of mwDynamicTextures) tex.dispose();
+    mwDynamicTextures = [];
+    mwCardMeshes = [];
+  }
+
+  function updateMemoryWall(memories = []) {
+    if (hallDisposed) return;
+    mwRenderVersion += 1;
+    const renderVer = mwRenderVersion;
+    const list = Array.isArray(memories) ? memories : [];
+    drawMemoryWallTitle(list.length);
+    clearMemoryCards();
+
+    if (list.length === 0) {
+      const welcomeBundle = makeSignTexture(440, 320);
+      mwDynamicTextures.push(welcomeBundle.tex);
+      drawMemoryCardCanvas(welcomeBundle, {
+        isWelcomePlaceholder: true,
+        authorRole: 'asmaa',
+        authorColor: '#c89a3d',
+      });
+      const welcomeMat = new THREE.MeshBasicMaterial({ map: welcomeBundle.tex });
+      const welcomeMesh = new THREE.Mesh(mwWelcomeGeo, welcomeMat);
+      welcomeMesh.position.set(0, mwCenterY, 0.125);
+      welcomeMesh.rotation.z = -0.025;
+      welcomeMesh.userData = { memoryWallBoard: true };
+      mwCardsGroup.add(welcomeMesh);
+      mwCardMeshes.push(welcomeMesh);
+
+      const pin = new THREE.Mesh(mwPinGeo, mwPinMats[1]);
+      pin.position.set(0, mwCenterY + 0.66, 0.145);
+      mwCardsGroup.add(pin);
+      return;
+    }
+
+    const visible = list.slice(0, 12);
+    const cols = 4;
+    const stepX = 1.02;
+    const stepY = 0.8;
+    const startX = -((cols - 1) * stepX) / 2;
+    const startY = mwCenterY + 0.78;
+
+    visible.forEach((mem, idx) => {
+      const row = Math.floor(idx / cols);
+      const col = idx % cols;
+      const cx = startX + col * stepX;
+      const cy = startY - row * stepY;
+      const seed = (idx * 37 + mem.id.charCodeAt(0)) % 11;
+      const tilt = (seed - 5) * 0.016;
+
+      const bundle = makeSignTexture(384, 300);
+      mwDynamicTextures.push(bundle.tex);
+      drawMemoryCardCanvas(bundle, mem, null);
+
+      const mat = new THREE.MeshBasicMaterial({ map: bundle.tex });
+      const cardMesh = new THREE.Mesh(mwCardGeo, mat);
+      cardMesh.position.set(cx, cy, 0.122 + (idx % 3) * 0.004);
+      cardMesh.rotation.z = tilt;
+      cardMesh.userData = { memoryId: mem.id };
+      mwCardsGroup.add(cardMesh);
+      mwCardMeshes.push(cardMesh);
+
+      const pin = new THREE.Mesh(mwPinGeo, mwPinMats[idx % mwPinMats.length]);
+      pin.position.set(cx, cy + 0.31, 0.15);
+      mwCardsGroup.add(pin);
+
+      if (mem.photoThumb) {
+        const img = new Image();
+        img.onload = () => {
+          if (hallDisposed || renderVer !== mwRenderVersion) return;
+          drawMemoryCardCanvas(bundle, mem, img);
+        };
+        img.src = mem.photoThumb;
+      }
+    });
+  }
+
+  // عرض بطاقة الترحيب الأولية فوراً حتى تصل بيانات Firestore
+  updateMemoryWall([]);
+
+  // صندوق تصادم مناسب حول الحائط المائل
+  colliders.push({
+    minX: mwX - 2.35,
+    maxX: mwX + 2.35,
+    minZ: mwZ - 1.05,
+    maxZ: mwZ + 1.05,
+  });
+
+  // نقطة التفاعل أمام واجهة الحائط مباشرة باتجاه منتصف القاعة
+  const mwNormalX = Math.sin(mwRotY);
+  const mwNormalZ = Math.cos(mwRotY);
+  interactables.push({
+    id: 'hall_memory_wall',
+    type: 'memoryWall',
+    label: 'حائط ذكريات أسماء',
+    position: new THREE.Vector3(mwX + mwNormalX * 1.9, 0, mwZ + mwNormalZ * 1.9),
+    radius: 3.15,
+  });
+
+  function getMemoryWallClickables() {
+    return [mwBoardMesh, mwHeaderPlane, ...mwCardMeshes];
+  }
+
+  // ==================== محطة الموسيقى (3D DJ Booth) — متناظرة مع حائط الذكريات ====================
+  const djX = -5.8;
+  const djZ = -5.6;
+  const djRotY = 0.36;
+  const djGroup = new THREE.Group();
+  djGroup.position.set(djX, 0, djZ);
+  djGroup.rotation.y = djRotY;
+  root.add(djGroup);
+
+  const djDarkMat = new THREE.MeshStandardMaterial({
+    color: 0x221b18,
+    roughness: 0.35,
+    metalness: 0.38,
+  });
+  const djWalnutMat = new THREE.MeshStandardMaterial({
+    color: 0x422a1d,
+    roughness: 0.44,
+    metalness: 0.16,
+  });
+  const djDeckMat = new THREE.MeshStandardMaterial({
+    color: 0x151518,
+    roughness: 0.25,
+    metalness: 0.65,
+  });
+  const djAccentEmissive = new THREE.MeshStandardMaterial({
+    color: 0xf4cc6e,
+    emissive: 0xd9a441,
+    emissiveIntensity: 0.9,
+    roughness: 0.25,
+    metalness: 0.3,
+  });
+
+  // منصة أرضية أنيقة مع حلقة توهّج أرضية تنبض مع الإيقاع
+  const djBaseStep = new THREE.Mesh(new THREE.BoxGeometry(4.15, 0.14, 1.45), djDarkMat);
+  djBaseStep.position.set(0, 0.07, 0);
+  djBaseStep.receiveShadow = true;
+  djGroup.add(djBaseStep);
+
+  const djFloorGlowMat = new THREE.MeshBasicMaterial({
+    color: 0xd9a441,
+    transparent: true,
+    opacity: 0.28,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const djFloorRing = new THREE.Mesh(new THREE.RingGeometry(1.9, 2.38, 40), djFloorGlowMat);
+  djFloorRing.rotation.x = -Math.PI / 2;
+  djFloorRing.position.set(0, 0.025, 0.35);
+  djGroup.add(djFloorRing);
+
+  const djFloorPulseMat = new THREE.MeshBasicMaterial({
+    color: 0xffdd94,
+    transparent: true,
+    opacity: 0.16,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const djFloorPulseDisc = new THREE.Mesh(new THREE.CircleGeometry(2.6, 36), djFloorPulseMat);
+  djFloorPulseDisc.rotation.x = -Math.PI / 2;
+  djFloorPulseDisc.position.set(0, 0.02, 0.35);
+  djGroup.add(djFloorPulseDisc);
+
+  // جسم الكونسول الرئيسي
+  const djDeskBody = new THREE.Mesh(new THREE.BoxGeometry(2.68, 1.06, 0.88), djWalnutMat);
+  djDeskBody.position.set(0, 0.67, 0);
+  djDeskBody.castShadow = true;
+  djDeskBody.receiveShadow = true;
+  djDeskBody.userData = { djBooth: true };
+  djGroup.add(djDeskBody);
+
+  const djTopPlate = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.08, 0.98), djDarkMat);
+  djTopPlate.position.set(0, 1.24, 0);
+  djTopPlate.userData = { djBooth: true };
+  djGroup.add(djTopPlate);
+
+  const djTopTrim = new THREE.Mesh(new THREE.BoxGeometry(2.84, 0.04, 1.02), goldMat);
+  djTopTrim.position.set(0, 1.2, 0);
+  djGroup.add(djTopTrim);
+
+  // شاشة/واجهة أمامية داكنة تحتضن أعمدة الإيكوالايزر المضيئة
+  const djFrontPanel = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.82, 0.06), djDarkMat);
+  djFrontPanel.position.set(0, 0.67, 0.44);
+  djFrontPanel.userData = { djBooth: true };
+  djGroup.add(djFrontPanel);
+
+  // 12 عمود إيكوالايزر ثلاثي الأبعاد تتفاعل مع الإيقاع
+  const djEqBars = [];
+  const djEqMats = [];
+  const djEqBarGeo = new THREE.BoxGeometry(0.11, 1.0, 0.06);
+  const djEqCount = 12;
+  for (let i = 0; i < djEqCount; i++) {
+    const t = i / (djEqCount - 1);
+    const barMat = new THREE.MeshStandardMaterial({
+      color: i % 3 === 0 ? 0xffdf8a : i % 3 === 1 ? 0xf29bb0 : 0x76d6be,
+      emissive: i % 3 === 0 ? 0xd9a441 : i % 3 === 1 ? 0xd96b7e : 0x2c8a72,
+      emissiveIntensity: 0.9,
+      roughness: 0.25,
+      metalness: 0.15,
+    });
+    const bar = new THREE.Mesh(djEqBarGeo, barMat);
+    bar.position.set(THREE.MathUtils.lerp(-1.02, 1.02, t), 0.36, 0.48);
+    bar.scale.y = 0.2;
+    djGroup.add(bar);
+    djEqBars.push(bar);
+    djEqMats.push(barMat);
+  }
+
+  // أسطوانتا vinyl دوّارتان على السطح + خلاط مركزي
+  const djTurntables = [];
+  const vinylGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.03, 24);
+  const labelGeo = new THREE.CylinderGeometry(0.095, 0.095, 0.038, 16);
+  const notchGeo = new THREE.BoxGeometry(0.18, 0.015, 0.025);
+  for (const [side, labelColor] of [[-0.78, 0xd9a441], [0.78, 0xd96b7e]]) {
+    const platterBase = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.04, 24), goldMat);
+    platterBase.position.set(side, 1.29, 0.02);
+    djGroup.add(platterBase);
+
+    const discGroup = new THREE.Group();
+    discGroup.position.set(side, 1.32, 0.02);
+    const vinyl = new THREE.Mesh(vinylGeo, djDeckMat);
+    discGroup.add(vinyl);
+    const lbl = new THREE.Mesh(labelGeo, new THREE.MeshStandardMaterial({ color: labelColor, roughness: 0.35 }));
+    discGroup.add(lbl);
+    const notch = new THREE.Mesh(notchGeo, goldMat);
+    notch.position.set(0.12, 0.02, 0);
+    discGroup.add(notch);
+    djGroup.add(discGroup);
+    djTurntables.push(discGroup);
+  }
+
+  // خلاط مركزي بأزرار مضيئة صغيرة
+  const mixerBody = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.56), djDeckMat);
+  mixerBody.position.set(0, 1.3, 0.02);
+  djGroup.add(mixerBody);
+  for (let i = -2; i <= 2; i++) {
+    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.04, 8), i === 0 ? djAccentEmissive : goldMat);
+    knob.position.set(i * 0.1, 1.34, -0.08);
+    djGroup.add(knob);
+  }
+
+  // برجا سماعات جانبيان بمخاريط تهتز مع الباص
+  const djWoofers = [];
+  const spkBoxGeo = new THREE.BoxGeometry(0.68, 2.02, 0.62);
+  const spkTrimGeo = new THREE.BoxGeometry(0.72, 0.06, 0.66);
+  const wooferRingGeo = new THREE.TorusGeometry(0.2, 0.026, 8, 20);
+  const wooferConeGeo = new THREE.CircleGeometry(0.19, 18);
+  const wooferConeMat = new THREE.MeshStandardMaterial({ color: 0x332b28, roughness: 0.5, metalness: 0.3 });
+  for (const side of [-1, 1]) {
+    const spk = new THREE.Mesh(spkBoxGeo, djDarkMat);
+    spk.position.set(side * 1.72, 1.15, -0.05);
+    spk.castShadow = true;
+    spk.receiveShadow = true;
+    spk.userData = { djBooth: true };
+    djGroup.add(spk);
+
+    const spkTop = new THREE.Mesh(spkTrimGeo, goldMat);
+    spkTop.position.set(side * 1.72, 2.18, -0.05);
+    djGroup.add(spkTop);
+
+    for (const wy of [0.76, 1.48]) {
+      const ring = new THREE.Mesh(wooferRingGeo, goldMat);
+      ring.position.set(side * 1.72, wy, 0.27);
+      djGroup.add(ring);
+      const cone = new THREE.Mesh(wooferConeGeo, wooferConeMat);
+      cone.position.set(side * 1.72, wy, 0.268);
+      djGroup.add(cone);
+      djWoofers.push(cone);
+    }
+  }
+
+  // لافتة علوية مضيئة باسم المحطة واسم الأغنية الحالية
+  const djSignBundle = makeSignTexture(768, 176);
+  let lastDjSignKey = '';
+  function drawDjBoothSign(title, isPlaying) {
+    const key = `${title}|${isPlaying ? 1 : 0}`;
+    if (key === lastDjSignKey) return;
+    lastDjSignKey = key;
+    const statusSub = isPlaying ? `♪ الآن: ${title}` : `⏸ متوقفة مؤقتاً — ${title}`;
+    drawPlaqueSign(djSignBundle, 'محطة الموسيقى — DJ', statusSub, '#2b1c24', '#f4cc6e');
+  }
+  drawDjBoothSign('عيد ميلاد ملكي', true);
+  disposableTextures.push(djSignBundle.tex);
+
+  for (const px of [-1.45, 1.45]) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.72, 8), goldMat);
+    pole.position.set(px, 2.1, -0.34);
+    djGroup.add(pole);
+  }
+  const djSignBack = new THREE.Mesh(new THREE.BoxGeometry(3.26, 0.78, 0.1), goldMat);
+  djSignBack.position.set(0, 2.98, -0.34);
+  djGroup.add(djSignBack);
+  const djSignPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.12, 0.68),
+    new THREE.MeshBasicMaterial({ map: djSignBundle.tex })
+  );
+  djSignPlane.position.set(0, 2.98, -0.28);
+  djSignPlane.userData = { djBooth: true };
+  djGroup.add(djSignPlane);
+
+  const djLight = new THREE.PointLight(0xffdca0, 1.45, 6.5, 1.8);
+  djLight.position.set(0, 2.55, 0.95);
+  djGroup.add(djLight);
+
+  // جزيئات النوتات الموسيقية العائمة فوق المحطة أثناء تشغيل الموسيقى
+  function createNoteTexture(glyph, colorHex) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 96;
+    canvas.height = 96;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, 96, 96);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 68px "Segoe UI Symbol", "Apple Symbols", serif';
+    ctx.shadowColor = colorHex;
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = colorHex;
+    ctx.fillText(glyph, 48, 50);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    disposableTextures.push(tex);
+    return tex;
+  }
+
+  const noteTex1 = createNoteTexture('♪', '#ffe38d');
+  const noteTex2 = createNoteTexture('♫', '#f5a9bc');
+  const djNotes = [];
+  for (let i = 0; i < 8; i++) {
+    const nMat = new THREE.SpriteMaterial({
+      map: i % 2 === 0 ? noteTex1 : noteTex2,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    });
+    const sp = new THREE.Sprite(nMat);
+    const seed = i / 8;
+    sp.scale.setScalar(0.32 + (i % 3) * 0.06);
+    sp.position.set((Math.random() - 0.5) * 3.1, 1.55 + seed * 2.2, (Math.random() - 0.5) * 0.8 + 0.2);
+    djGroup.add(sp);
+    djNotes.push({
+      sprite: sp,
+      mat: nMat,
+      phase: seed,
+      baseX: (i - 3.5) * 0.42,
+      baseZ: 0.25 + (i % 3) * 0.18,
+      speed: 0.22 + (i % 4) * 0.04,
+    });
+  }
+
+  let djLiveVisual = {
+    isPlaying: true,
+    trackTitle: 'عيد ميلاد ملكي',
+    bpm: 112,
+    accentColor: '#d9a441',
+    beatEnergy: 0.3,
+  };
+  const _djTargetColor = new THREE.Color(0xd9a441);
+
+  function updateDjVisuals(visual) {
+    if (!visual) return;
+    djLiveVisual = { ...djLiveVisual, ...visual };
+    drawDjBoothSign(djLiveVisual.trackTitle || 'عيد ميلاد ملكي', Boolean(djLiveVisual.isPlaying));
+    if (djLiveVisual.accentColor) {
+      try {
+        _djTargetColor.set(djLiveVisual.accentColor);
+        djFloorGlowMat.color.copy(_djTargetColor);
+        djAccentEmissive.emissive.copy(_djTargetColor);
+      } catch { /* ignore invalid color */ }
+    }
+  }
+
+  colliders.push({
+    minX: djX - 2.15,
+    maxX: djX + 2.15,
+    minZ: djZ - 0.95,
+    maxZ: djZ + 0.95,
+  });
+
+  const djNormalX = Math.sin(djRotY);
+  const djNormalZ = Math.cos(djRotY);
+  interactables.push({
+    id: 'hall_dj_booth',
+    type: 'djBooth',
+    label: 'محطة الموسيقى',
+    position: new THREE.Vector3(djX + djNormalX * 1.85, 0, djZ + djNormalZ * 1.85),
+    radius: 3.1,
+  });
+
+  function getDjBoothClickables() {
+    return [djDeskBody, djTopPlate, djFrontPanel, djSignPlane];
+  }
+
   // ==================== باب الخروج المزدوج للعودة للبهو/الممر ====================
   const exitDoorFrame = new THREE.Mesh(new THREE.BoxGeometry(3.4, 4.2, 0.25), goldMat);
   exitDoorFrame.position.set(0, 2.1, HALL_HALF_D - 0.24);
@@ -873,6 +1576,57 @@ export function createCelebrationHallZone(textures) {
     });
     sparks.rotation.y = elapsedSec * 0.035;
     sparks.position.y = Math.sin(elapsedSec * 0.7) * 0.18;
+
+    // توهّج ناعم ودافئ لإطار حائط الذكريات ومصابيحه
+    const mwPulse = 0.5 + 0.5 * Math.sin(elapsedSec * 2.1);
+    mwGlowStripMat.emissiveIntensity = 0.88 + mwPulse * 0.32;
+    mwHaloMat.opacity = 0.19 + mwPulse * 0.09;
+    mwPointLight.intensity = 1.35 + mwPulse * 0.35;
+
+    // حركة وإضاءة محطة الموسيقى (DJ Booth) المتزامنة مع الإيقاع
+    const playing = Boolean(djLiveVisual.isPlaying);
+    const beat = playing ? Math.max(0.18, Math.min(1, Number(djLiveVisual.beatEnergy || 0))) : 0;
+    const bpmRad = ((Number(djLiveVisual.bpm || 112)) / 60) * Math.PI * 2;
+
+    if (playing) {
+      djTurntables.forEach((tt, idx) => {
+        tt.rotation.y += dt * (idx === 0 ? 1.8 : -1.55);
+      });
+    }
+
+    for (let i = 0; i < djEqBars.length; i++) {
+      const wave = 0.5 + 0.5 * Math.sin(elapsedSec * (bpmRad * 0.55) + i * 0.75);
+      const targetH = playing ? 0.16 + (0.28 + wave * 0.42) * (0.45 + beat * 0.65) : 0.12;
+      const bar = djEqBars[i];
+      bar.scale.y = THREE.MathUtils.damp(bar.scale.y, targetH * 0.72, 14, dt);
+      bar.position.y = 0.28 + (bar.scale.y * 0.5);
+      djEqMats[i].emissiveIntensity = playing ? 0.55 + beat * 0.85 : 0.14;
+    }
+
+    djWoofers.forEach((cone, idx) => {
+      const bump = playing ? beat * 0.08 * (idx % 2 === 0 ? 1 : 0.85) : 0;
+      cone.scale.setScalar(1 + bump);
+    });
+
+    const ringScale = playing ? 1 + beat * 0.08 + Math.sin(elapsedSec * bpmRad * 0.5) * 0.03 : 1;
+    djFloorRing.scale.setScalar(ringScale);
+    djFloorGlowMat.opacity = playing ? 0.2 + beat * 0.34 : 0.08;
+    djFloorPulseMat.opacity = playing ? 0.09 + beat * 0.16 : 0.03;
+    djLight.intensity = playing ? 1.25 + beat * 0.75 : 0.6;
+
+    // نوتات موسيقية طافية تتصاعد بلطف عند التشغيل
+    djNotes.forEach((n) => {
+      if (playing) {
+        n.phase = (n.phase + dt * n.speed) % 1;
+        n.sprite.position.y = 1.55 + n.phase * 2.55;
+        n.sprite.position.x = n.baseX + Math.sin(elapsedSec * 1.4 + n.phase * 6) * 0.18;
+        n.sprite.position.z = n.baseZ + Math.cos(elapsedSec * 1.1 + n.phase * 5) * 0.12;
+        const fade = Math.sin(n.phase * Math.PI);
+        n.mat.opacity = fade * (0.48 + beat * 0.34);
+      } else {
+        n.mat.opacity = THREE.MathUtils.damp(n.mat.opacity, 0, 4, dt);
+      }
+    });
   }
 
   function getBounds() {
@@ -897,6 +1651,8 @@ export function createCelebrationHallZone(textures) {
   }
 
   function dispose() {
+    hallDisposed = true;
+    clearMemoryCards();
     for (const tex of disposableTextures) tex.dispose();
     const disposedGeos = new Set();
     const disposedMats = new Set();
@@ -923,6 +1679,10 @@ export function createCelebrationHallZone(textures) {
     interactables,
     getBounds,
     getSeatById,
+    updateMemoryWall,
+    getMemoryWallClickables,
+    updateDjVisuals,
+    getDjBoothClickables,
     getSpawnPos: () => ({ x: 0, z: 8.1, yaw: 0 }),
     update,
     dispose,

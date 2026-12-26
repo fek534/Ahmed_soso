@@ -39,6 +39,7 @@ import {
   saveVisitorRoomLetter,
   saveVisitorRoomPhoto,
   saveVisitorRoomVoice,
+  subscribeMemoryWall,
   syncServerTime,
 } from './firebase.js';
 import {
@@ -67,7 +68,9 @@ import {
   updateRoomChecklist,
 } from './ui.js';
 import { createChatManager } from './chat.js';
+import { createDjBoothController } from './djBooth.js';
 import { createLudoController } from './ludo.js';
+import { createMemoryWallController } from './memoryWall.js';
 import { createMultiplayerManager } from './multiplayer.js';
 import { createVoiceChatManager } from './voiceChat.js';
 import { createCorridorZone } from './zones/corridor.js';
@@ -303,8 +306,112 @@ function createPalaceEngine(container) {
   // حالة قاعة الاحتفال والأونلاين اللحظي (المرحلة 6)
   let hallZone = null;
   let ludoFocusActive = false;
+  let memoryWallItems = [];
+  let unsubscribeMemoryWall = null;
+  let memoryWallAuthUid = '';
+  let memoryWallPermWarned = false;
   const _ludoCamTarget = new THREE.Vector3(4.9, 4.9, 5.2);
   const _ludoLookAt = new THREE.Vector3(4.9, 0.9, 1.6);
+  const memoryWallModal = document.getElementById('memory-wall-modal');
+  const memoryWallController = createMemoryWallController({
+    year: ACTIVE_ROOM_YEAR,
+    getUserState: () => {
+      const st = getState();
+      return { user: st.user, profile: st.profile };
+    },
+    openModal: (id) => openModal(id),
+    closeModal: (id) => closeModal(id),
+    showToast,
+  });
+  const djBoothModal = document.getElementById('dj-booth-modal');
+  const djBoothController = createDjBoothController({
+    getEffectiveNowMs,
+    getUserState: () => {
+      const st = getState();
+      return { user: st.user, profile: st.profile };
+    },
+    onVolumeSync: ({ muted, volume }) => {
+      setState({ isMuted: Boolean(muted), musicVolume: Number(volume) });
+    },
+    openModal: (id) => openModal(id),
+    closeModal: (id) => closeModal(id),
+    showToast,
+  });
+
+  function stopMemoryWallSync() {
+    if (typeof unsubscribeMemoryWall === 'function') {
+      unsubscribeMemoryWall();
+      unsubscribeMemoryWall = null;
+    }
+    memoryWallAuthUid = '';
+    memoryWallItems = [];
+    memoryWallController.setMemories([]);
+    hallZone?.updateMemoryWall([]);
+  }
+
+  function startMemoryWallSync(uid) {
+    if (!uid || (unsubscribeMemoryWall && memoryWallAuthUid === uid)) return;
+    stopMemoryWallSync();
+    memoryWallAuthUid = uid;
+    unsubscribeMemoryWall = subscribeMemoryWall(
+      ACTIVE_ROOM_YEAR,
+      (items) => {
+        memoryWallItems = Array.isArray(items) ? items : [];
+        memoryWallController.setMemories(memoryWallItems);
+        hallZone?.updateMemoryWall(memoryWallItems);
+      },
+      (err) => {
+        if (!memoryWallPermWarned && err?.code === 'permission-denied') {
+          memoryWallPermWarned = true;
+          showToast(
+            'حائط الذكريات يحتاج تحديث قواعد Firestore (firestore.rules) في Firebase Console.',
+            'warning',
+            5000
+          );
+        }
+      }
+    );
+  }
+
+  // النقر المباشر على بطاقة ثلاثية الأبعاد أو إطار حائط الذكريات داخل قاعة الاحتفال
+  const _mwRaycaster = new THREE.Raycaster();
+  const _mwPointerNdc = new THREE.Vector2();
+  let _mwDownX = 0;
+  let _mwDownY = 0;
+  let _mwDownTime = 0;
+  const onCanvasPointerDownForWall = (e) => {
+    _mwDownX = e.clientX;
+    _mwDownY = e.clientY;
+    _mwDownTime = performance.now();
+  };
+  const onCanvasPointerUpForWall = (e) => {
+    if (activeZoneName !== 'hall' || !hallZone || activeModalId || ludoFocusActive) return;
+    const dx = e.clientX - _mwDownX;
+    const dy = e.clientY - _mwDownY;
+    if (dx * dx + dy * dy > 36) return;
+    if (performance.now() - _mwDownTime > 420) return;
+    const rect = renderer.domElement.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    _mwPointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    _mwPointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    _mwRaycaster.setFromCamera(_mwPointerNdc, camera);
+    const mwTargets = hallZone.getMemoryWallClickables?.() || [];
+    const djTargets = hallZone.getDjBoothClickables?.() || [];
+    const targets = [...mwTargets, ...djTargets];
+    if (!targets.length) return;
+    const hits = _mwRaycaster.intersectObjects(targets, false);
+    if (!hits.length) return;
+    const hitData = hits[0].object?.userData || {};
+    if (hitData.djBooth) {
+      djBoothController.open();
+    } else if (hitData.memoryId) {
+      memoryWallController.open({ memoryId: hitData.memoryId });
+    } else {
+      memoryWallController.open({ tab: 'board' });
+    }
+  };
+  renderer.domElement.addEventListener('pointerdown', onCanvasPointerDownForWall, { passive: true });
+  renderer.domElement.addEventListener('pointerup', onCanvasPointerUpForWall, { passive: true });
 
   // عناصر الميكروفون، قائمة الحركات، ودعوة الرقصة الجماعية
   const btnMicToggle = document.getElementById('btn-mic-toggle');
@@ -901,6 +1008,14 @@ function createPalaceEngine(container) {
         climaxActive = false;
         setState({ cakeClimaxPlaying: false });
       }
+    }
+
+    if (targetId === 'memory-wall-modal') {
+      memoryWallController.onModalClosed();
+    }
+
+    if (targetId === 'dj-booth-modal') {
+      djBoothController.onModalClosed();
     }
 
     const el = document.getElementById(targetId);
@@ -1501,7 +1616,7 @@ function createPalaceEngine(container) {
       closeModal(btn.dataset.closeModal);
     });
   }
-  for (const modalEl of [photoModal, voiceModal, letterModal, candlesModal, blowModal]) {
+  for (const modalEl of [photoModal, voiceModal, letterModal, candlesModal, blowModal, memoryWallModal, djBoothModal]) {
     modalEl?.addEventListener('click', (e) => {
       if (e.target === modalEl) closeModal(modalEl.id);
     });
@@ -1535,6 +1650,7 @@ function createPalaceEngine(container) {
       hallZone = createCelebrationHallZone(textures);
       scene.add(hallZone.root);
     }
+    hallZone.updateMemoryWall(memoryWallItems);
 
     if (activeModalId) closeModal(activeModalId);
     if (seatedBench) standUpFromBench();
@@ -1557,7 +1673,8 @@ function createPalaceEngine(container) {
     setState({ currentZone: 'hall', dockCollapsed: true });
     hallChatWidget?.classList.remove('hidden');
     syncRoomChecklistUI();
-    startHallMusic();
+    stopHallMusic();
+    djBoothController.setInHall(true);
     playChime('open');
     showToast(
       st.user.role === 'asmaa'
@@ -1574,6 +1691,7 @@ function createPalaceEngine(container) {
     ludoFocusActive = false;
     if (seatedBench) standUpFromBench();
     stopHallMusic();
+    djBoothController.setInHall(false);
     hideAllZones();
     lobby.root.visible = true;
     activeZoneName = 'lobby';
@@ -2182,6 +2300,14 @@ function createPalaceEngine(container) {
       openLudoGame();
       return;
     }
+    if (item.type === 'memoryWall') {
+      memoryWallController.open({ tab: 'board' });
+      return;
+    }
+    if (item.type === 'djBooth') {
+      djBoothController.open();
+      return;
+    }
     if ((item.type === 'seat' || item.type === 'bench') && playerAvatar) {
       if (seatedBench?.id === item.id) {
         standUpFromBench();
@@ -2249,11 +2375,13 @@ function createPalaceEngine(container) {
         seatedBench = null;
       }
       stopHallMusic();
+      djBoothController.stop();
       ludoController?.close();
       chatInitializedVisible = false;
       setChatExpanded(false);
       hideGroupDanceBanner();
       hallChatWidget?.classList.add('hidden');
+      stopMemoryWallSync();
       voiceChat.stop();
       chatManager.stop();
       multiplayer.stop();
@@ -2300,6 +2428,8 @@ function createPalaceEngine(container) {
       multiplayer.start(syncedUser, { ...state.profile, role: effectiveRole });
       chatManager.start(syncedUser, { ...state.profile, role: effectiveRole });
       voiceChat.start(syncedUser.uid);
+      startMemoryWallSync(syncedUser.uid);
+      djBoothController.start();
     }
 
     if (hallChatWidget) {
@@ -2347,6 +2477,8 @@ function createPalaceEngine(container) {
     }
     if (item.type === 'hallExit') return 'العودة إلى البهو';
     if (item.type === 'ludoTable') return 'بدء جولة لودو';
+    if (item.type === 'memoryWall') return 'حائط ذكريات أسماء';
+    if (item.type === 'djBooth') return 'محطة الموسيقى — DJ';
     if (item.type === 'seat') {
       if (seatedBench?.id === item.id) return 'قيام';
       if (item.exclusiveRole && getState().user?.role !== item.exclusiveRole) {
@@ -2442,6 +2574,7 @@ function createPalaceEngine(container) {
     if (activeZoneName === 'lobby') {
       lobby.update(dt, elapsedSec, st.doorsSnapshot);
     } else if (activeZoneName === 'hall' && hallZone) {
+      hallZone.updateDjVisuals?.(djBoothController.getVisualSnapshot());
       hallZone.update(dt, elapsedSec);
     }
 
@@ -2588,6 +2721,8 @@ function createPalaceEngine(container) {
     clearPendingVoiceUrl();
     window.removeEventListener('resize', onResize);
     btnPowerMode?.removeEventListener('click', onPowerModeClick);
+    renderer.domElement.removeEventListener('pointerdown', onCanvasPointerDownForWall);
+    renderer.domElement.removeEventListener('pointerup', onCanvasPointerUpForWall);
     renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
     renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
     controls.dispose();
@@ -2596,7 +2731,10 @@ function createPalaceEngine(container) {
       playerAvatar = null;
     }
     stopHallMusic();
+    djBoothController.dispose();
     ludoController?.dispose();
+    stopMemoryWallSync();
+    memoryWallController.dispose();
     voiceChat.dispose();
     chatManager.dispose();
     multiplayer.dispose();
@@ -2644,6 +2782,7 @@ function createPalaceEngine(container) {
     openCandlesProgressModal,
     toggleVisitorRoom,
     syncRoomChecklistUI,
+    refreshDjAudioSettings: () => djBoothController.refreshAudioSettings(),
     triggerCurrentInteract: () => executeInteract(currentInteractable),
     preloadCorridorProgress: async (year = ACTIVE_ROOM_YEAR) => {
       try {
@@ -2730,11 +2869,13 @@ async function bootstrap() {
     onMuteChanged: (muted) => {
       setMuted(muted);
       setState({ isMuted: Boolean(muted) });
+      appEngine?.refreshDjAudioSettings?.();
     },
 
     onVolumeChanged: (vol) => {
       const applied = setMusicVolume(vol);
       setState({ musicVolume: applied, isMuted: applied <= 0 });
+      appEngine?.refreshDjAudioSettings?.();
     },
 
     onToggleOfflineClick: () => {

@@ -340,6 +340,20 @@
           </div>
 
           <button
+            id="btn-dj-booth"
+            type="button"
+            class="icon-btn dj-hud-btn"
+            aria-label="محطة الموسيقى"
+            title="محطة الموسيقى — DJ"
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 18V5l12-2v13" />
+              <circle cx="6" cy="18" r="3" />
+              <circle cx="18" cy="16" r="3" />
+            </svg>
+          </button>
+
+          <button
             id="btn-logout"
             type="button"
             class="icon-btn icon-btn-logout"
@@ -760,6 +774,206 @@
           <div class="modal-btn-row">
             <button id="btn-ludo-victory-replay" type="button" class="btn-royal-primary">جولة جديدة</button>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Modal: 3D Memory Wall (حائط ذكريات أسماء) -->
+    <section id="memory-wall-modal" class="screen-overlay modal-backdrop hidden" aria-modal="true" role="dialog" aria-labelledby="mw-modal-title">
+      <div class="modal-card mw-modal-card" dir="rtl">
+        <button type="button" class="modal-close-btn" data-close-modal="memory-wall-modal" aria-label="إغلاق">✕</button>
+        <div class="mw-header">
+          <div>
+            <p class="royal-eyebrow">قاعة الاحتفال الملكية • ذكريات دائمة</p>
+            <h2 id="mw-modal-title" class="modal-title mw-title">حائط ذكريات أسماء</h2>
+          </div>
+          <span id="mw-count-badge" class="mw-count-badge tabular-nums">0 ذكرى</span>
+        </div>
+
+        <div class="mw-tabs" role="tablist" aria-label="أقسام حائط الذكريات">
+          <button id="mw-tab-board" type="button" role="tab" aria-selected="true" class="mw-tab active">
+            كل الذكريات
+          </button>
+          <button id="mw-tab-compose" type="button" role="tab" aria-selected="false" class="mw-tab">
+            + أضف ذكرى لأسماء
+          </button>
+        </div>
+
+        <!-- View 1: Filterable Board Grid -->
+        <div id="mw-panel-board" class="mw-panel">
+          <div id="mw-filters" class="mw-filters" role="group" aria-label="تصفية الذكريات">
+            <button type="button" class="mw-filter-btn active" data-mw-filter="all" aria-pressed="true">الكل</button>
+            <button type="button" class="mw-filter-btn" data-mw-filter="photo" aria-pressed="false">بصور</button>
+            <button type="button" class="mw-filter-btn" data-mw-filter="voice" aria-pressed="false">بصوت</button>
+            <button type="button" class="mw-filter-btn" data-mw-filter="text" aria-pressed="false">نصوص</button>
+          </div>
+          <div id="mw-grid" class="mw-grid"></div>
+          <div id="mw-empty-state" class="mw-empty-state hidden">
+            <p>لا توجد ذكريات مطابقة حتى الآن — كن أول من يثبّت تهنئة على الحائط!</p>
+            <button id="mw-empty-add-btn" type="button" class="btn-royal-primary btn-sm">أضف أول ذكرى</button>
+          </div>
+        </div>
+
+        <!-- View 2: Add Memory Composer -->
+        <div id="mw-panel-compose" class="mw-panel hidden">
+          <label class="mw-field-label" for="mw-note-input">رسالة تهنئة لأسماء</label>
+          <textarea
+            id="mw-note-input"
+            class="mw-textarea"
+            rows="4"
+            maxlength="400"
+            dir="auto"
+            placeholder="اكتب تهنئة أو ذكرى جميلة لأسماء بالعربية أو الإنجليزية..."
+          ></textarea>
+          <div class="mw-char-row">
+            <span class="mw-hint">تظهر ذكراك فوراً على الحائط ثلاثي الأبعاد ولجميع الزوار بشكل دائم.</span>
+            <span id="mw-char-count" class="mw-char-count tabular-nums">0 / 400</span>
+          </div>
+
+          <div class="mw-attach-grid">
+            <!-- Optional Image -->
+            <div class="mw-attach-box">
+              <div class="mw-attach-head">
+                <strong>صورة (اختياري)</strong>
+                <button id="mw-btn-pick-photo" type="button" class="btn-secondary-gold btn-sm">اختيار صورة</button>
+                <input id="mw-photo-input" type="file" accept="image/*" class="sr-only" />
+              </div>
+              <p class="mw-hint">تُضغط الصورة تلقائياً في جهازك لتبقى خفيفة وسريعة.</p>
+              <div id="mw-photo-preview-wrap" class="mw-photo-preview-wrap hidden">
+                <img id="mw-photo-preview-img" alt="معاينة الصورة المرفقة" />
+                <button id="mw-btn-remove-photo" type="button" class="mw-remove-btn">إزالة</button>
+              </div>
+            </div>
+
+            <!-- Optional Short Voice Note -->
+            <div class="mw-attach-box">
+              <div class="mw-attach-head">
+                <strong>صوت قصير (اختياري)</strong>
+                <span id="mw-voice-timer" class="mw-voice-timer tabular-nums">00:00 / 00:25</span>
+              </div>
+              <div class="mw-voice-actions">
+                <button id="mw-btn-record-voice" type="button" class="btn-secondary-gold btn-sm">تسجيل صوت قصير</button>
+                <button id="mw-btn-pick-audio" type="button" class="btn-secondary-gold btn-sm">رفع ملف صوتي</button>
+                <input id="mw-audio-input" type="file" accept="audio/*" class="sr-only" />
+              </div>
+              <p id="mw-voice-status" class="mw-hint">اختياري: سجّل تهنئة قصيرة (حتى 25 ثانية) أو اختر ملفاً صوتياً خفيفاً.</p>
+              <audio id="mw-voice-preview" class="voice-audio-player hidden" controls preload="metadata" playsinline webkit-playsinline></audio>
+              <button id="mw-btn-remove-voice" type="button" class="mw-remove-btn hidden">إزالة الصوت</button>
+            </div>
+          </div>
+
+          <p id="mw-form-error" class="mw-form-error hidden" role="alert"></p>
+
+          <div class="mw-submit-row">
+            <button id="mw-btn-submit" type="button" class="btn-royal-primary">تثبيت الذكرى على الحائط</button>
+          </div>
+        </div>
+
+        <!-- View 3: Enlarged Memory Card Viewer -->
+        <div id="mw-panel-viewer" class="mw-panel hidden">
+          <div class="mw-viewer-toolbar">
+            <button id="mw-viewer-back" type="button" class="btn-secondary-gold btn-sm">← كل الذكريات</button>
+            <div class="mw-viewer-nav">
+              <button id="mw-viewer-prev" type="button" class="btn-secondary-gold btn-sm">السابق</button>
+              <button id="mw-viewer-next" type="button" class="btn-secondary-gold btn-sm">التالي</button>
+            </div>
+          </div>
+
+          <article class="mw-viewer-card">
+            <header class="mw-viewer-meta">
+              <div id="mw-viewer-author-avatar" class="mw-viewer-avatar" aria-hidden="true">ص</div>
+              <div class="mw-viewer-author-info">
+                <strong id="mw-viewer-author-name" dir="auto">صديق</strong>
+                <div class="mw-viewer-subrow">
+                  <span id="mw-viewer-author-role" class="mw-role-tag">ضيف</span>
+                  <span id="mw-viewer-date" class="mw-viewer-date"></span>
+                </div>
+              </div>
+              <button id="mw-viewer-delete" type="button" class="mw-delete-btn hidden">حذف الذكرى</button>
+            </header>
+
+            <div id="mw-viewer-photo-wrap" class="mw-viewer-photo-wrap hidden">
+              <span id="mw-viewer-photo-loading" class="mw-loading-note hidden">جارٍ تحميل الصورة بدقتها الكاملة...</span>
+              <img id="mw-viewer-photo-img" alt="صورة الذكرى" />
+            </div>
+
+            <p id="mw-viewer-text" class="mw-viewer-text" dir="auto"></p>
+
+            <div id="mw-viewer-voice-wrap" class="mw-viewer-voice-wrap hidden">
+              <span id="mw-viewer-voice-loading" class="mw-loading-note hidden">جارٍ تحميل الرسالة الصوتية...</span>
+              <audio id="mw-viewer-audio" class="voice-audio-player hidden" controls preload="metadata" playsinline webkit-playsinline></audio>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Modal: Synchronized DJ Booth (محطة الموسيقى) -->
+    <section id="dj-booth-modal" class="screen-overlay modal-backdrop hidden" aria-modal="true" role="dialog" aria-labelledby="dj-modal-title">
+      <div class="modal-card dj-modal-card" dir="rtl">
+        <button type="button" class="modal-close-btn" data-close-modal="dj-booth-modal" aria-label="إغلاق">✕</button>
+        <div class="dj-header">
+          <div>
+            <p class="royal-eyebrow">بث موسيقي متزامن لحظياً مع جميع الحاضرين</p>
+            <h2 id="dj-modal-title" class="modal-title dj-title">محطة الموسيقى — DJ</h2>
+          </div>
+          <div id="dj-eq-indicator" class="dj-eq-indicator" aria-hidden="true">
+            <span></span><span></span><span></span><span></span>
+          </div>
+        </div>
+
+        <!-- Now Playing Card -->
+        <div class="dj-now-card">
+          <div class="dj-now-top">
+            <div class="dj-now-info">
+              <span id="dj-now-mood" class="dj-mood-label">احتفالي دافئ</span>
+              <h3 id="dj-now-title" class="dj-now-title">عيد ميلاد ملكي</h3>
+              <p id="dj-now-subtitle" class="dj-now-sub">صندوق موسيقى Happy Birthday دافئ</p>
+              <span id="dj-now-updated-by" class="dj-now-meta">موسيقى الحفلة الافتراضية</span>
+            </div>
+          </div>
+
+          <div class="dj-progress-wrap">
+            <span id="dj-time-current" class="tabular-nums">00:00</span>
+            <div class="dj-progress-track">
+              <div id="dj-progress-fill" class="dj-progress-fill"></div>
+            </div>
+            <span id="dj-time-total" class="tabular-nums">00:14</span>
+          </div>
+
+          <!-- Host / Admin Playback Controls -->
+          <div id="dj-host-controls" class="dj-host-controls hidden">
+            <button id="dj-btn-prev" type="button" class="btn-secondary-gold btn-sm">السابق</button>
+            <button id="dj-btn-play-pause" type="button" class="btn-royal-primary btn-sm">إيقاف مؤقت للجميع</button>
+            <button id="dj-btn-next" type="button" class="btn-secondary-gold btn-sm">التالي</button>
+          </div>
+          <p id="dj-guest-hint" class="dj-guest-hint">أسماء والإدارة تتحكمان بالتشغيل والتخطي للجميع — يمكنك اقتراح الأغنية التالية بالأسفل وضبط صوت جهازك.</p>
+        </div>
+
+        <!-- Individual Device Mute / Volume -->
+        <div class="dj-device-bar">
+          <strong class="dj-device-label">صوت جهازي:</strong>
+          <input id="dj-volume-slider" class="dj-volume-slider" type="range" min="0" max="100" value="42" aria-label="مستوى صوت محطة الموسيقى على جهازك" />
+          <span id="dj-volume-label" class="dj-volume-val tabular-nums">42%</span>
+          <button id="dj-btn-mute" type="button" class="btn-secondary-gold btn-sm">كتم جهازي</button>
+        </div>
+
+        <!-- Queue / Guest Suggestions -->
+        <div class="dj-section">
+          <div class="dj-section-head">
+            <h3>المقترحات التالية</h3>
+            <span id="dj-queue-count" class="dj-count tabular-nums">0</span>
+          </div>
+          <div id="dj-queue-list" class="dj-queue-list hidden"></div>
+          <p id="dj-queue-empty" class="dj-empty-note">لا توجد مقترحات الآن — اضغط «اقترح التالي» بجانب أي أغنية.</p>
+        </div>
+
+        <!-- Built-in Festive Playlist -->
+        <div class="dj-section">
+          <div class="dj-section-head">
+            <h3>قائمة الأغاني الاحتفالية</h3>
+          </div>
+          <div id="dj-playlist" class="dj-playlist"></div>
         </div>
       </div>
     </section>

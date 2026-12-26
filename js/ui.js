@@ -576,16 +576,25 @@ function bindEvents() {
       dom.btnGoogleSignin.disabled = true;
       await signInWithGoogle();
     } catch (err) {
-      console.error('Google sign-in error:', err);
-      const errMsg = err?.message || `تعذّر إتمام تسجيل الدخول بحساب Google (${err?.code || 'unknown'}).`;
+      const code = err?.code || '';
+      const isCanceled =
+        Boolean(err?.isUserCanceled) ||
+        code === 'auth/popup-closed-by-user' ||
+        code === 'auth/cancelled-popup-request';
+      if (isCanceled) {
+        console.warn('Google sign-in popup closed by user:', code);
+      } else {
+        console.error('Google sign-in error:', err);
+      }
+      const errMsg = err?.message || `تعذّر إتمام تسجيل الدخول بحساب Google (${code || 'unknown'}).`;
       if (dom.loginErrorBox) {
         dom.loginErrorBox.textContent = errMsg;
         dom.loginErrorBox.classList.remove('hidden');
       }
-      if (err?.suggestRedirect) {
+      if (err?.suggestRedirect || isCanceled) {
         dom.btnGoogleRedirectSignin?.classList.remove('hidden');
       }
-      showToast(errMsg, 'error', 5500);
+      showToast(errMsg, isCanceled ? 'warning' : 'error', isCanceled ? 4200 : 5500);
     } finally {
       dom.btnGoogleSignin.disabled = false;
     }

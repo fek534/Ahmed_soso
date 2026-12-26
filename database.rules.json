@@ -47,6 +47,21 @@
         ".write": "auth != null",
         ".validate": "!newData.exists() || (newData.hasChildren(['senderUid', 'senderName', 'zone', 'startedAt', 'expiresAt']) && newData.child('senderUid').val() === auth.uid && newData.child('senderName').isString() && newData.child('senderName').val().length <= 32 && newData.child('zone').isString() && newData.child('startedAt').isNumber() && newData.child('expiresAt').isNumber())"
       }
+    },
+
+    "djBooth": {
+      "state": {
+        ".read": "auth != null",
+        ".write": "auth != null",
+        ".validate": "newData.hasChildren(['trackId', 'isPlaying', 'startedAtMs', 'pausedAtSec', 'updatedByUid', 'updatedAt']) && newData.child('trackId').isString() && newData.child('isPlaying').isBoolean() && newData.child('startedAtMs').isNumber() && newData.child('pausedAtSec').isNumber() && newData.child('updatedByUid').val() === auth.uid && newData.child('updatedAt').isNumber()"
+      },
+      "queue": {
+        ".read": "auth != null",
+        "$itemId": {
+          ".write": "auth != null && ((!data.exists() && newData.exists() && newData.child('suggestedByUid').val() === auth.uid) || (data.exists() && !newData.exists()))",
+          ".validate": "!newData.exists() || (newData.hasChildren(['trackId', 'suggestedByUid', 'suggestedByName', 'createdAt']) && newData.child('trackId').isString() && newData.child('suggestedByUid').val() === auth.uid && newData.child('suggestedByName').isString() && newData.child('suggestedByName').val().length <= 32 && newData.child('createdAt').isNumber())"
+        }
+      }
     }
   }
 }

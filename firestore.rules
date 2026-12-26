@@ -196,7 +196,58 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // 5. مزامنة توقيت السيرفر الاحتياطية (Fallback)
+    // 5. حائط ذكريات أسماء (مستندات خفيفة + وسائط منفصلة بدون Firebase Storage)
+    function isValidMemoryWallPayload(year, memoryId) {
+      let data = request.resource.data;
+      return data.keys().hasAll(['id', 'year', 'authorUid', 'authorName', 'text', 'hasPhoto', 'hasVoice'])
+        && data.id == memoryId
+        && data.year == int(year)
+        && data.authorUid == request.auth.uid
+        && data.authorName is string
+        && data.authorName.size() >= 1
+        && data.authorName.size() <= 40
+        && data.text is string
+        && data.text.size() >= 1
+        && data.text.size() <= 400
+        && data.hasPhoto is bool
+        && data.hasVoice is bool
+        && (!('authorRole' in data) || data.authorRole in ['asmaa', 'visitor', 'admin'])
+        && (!('authorColor' in data) || (data.authorColor is string && data.authorColor.size() <= 16))
+        && (!('photoThumb' in data) || (data.photoThumb is string && data.photoThumb.size() <= 45000))
+        && (!('voiceDurationSec' in data) || (data.voiceDurationSec is number && data.voiceDurationSec >= 0 && data.voiceDurationSec <= 30));
+    }
+
+    match /memoryWall/{year}/items/{memoryId} {
+      allow read: if isSignedIn() && isValidYearString(year);
+      allow create: if isSignedIn()
+        && isValidYearString(year)
+        && isValidMemoryWallPayload(year, memoryId);
+      allow update: if false;
+      allow delete: if isSignedIn() && (
+        resource.data.authorUid == request.auth.uid
+        || isAdmin()
+      );
+
+      match /media/{mediaId} {
+        allow read: if isSignedIn() && isValidYearString(year);
+        allow create: if isSignedIn()
+          && isValidYearString(year)
+          && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.year == int(year)
+          && request.resource.data.dataUrl is string
+          && (
+            (mediaId == 'photo' && request.resource.data.dataUrl.size() <= 220000)
+            || (mediaId == 'audio' && request.resource.data.dataUrl.size() <= 650000)
+          );
+        allow update: if false;
+        allow delete: if isSignedIn() && (
+          resource.data.authorUid == request.auth.uid
+          || isAdmin()
+        );
+      }
+    }
+
+    // 6. مزامنة توقيت السيرفر الاحتياطية (Fallback)
     match /timeSync/{uid} {
       allow read: if isSignedIn() && request.auth.uid == uid;
       allow create, update: if isSignedIn()

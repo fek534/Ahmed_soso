@@ -581,8 +581,14 @@ export async function signInWithGoogle() {
       role: resolveRoleByEmail(fbUser.email),
     };
   } catch (err) {
-    console.error('[Firebase Auth] signInWithPopup error:', err);
     const code = err?.code || '';
+    const isExpectedPopupClose =
+      code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request';
+    if (isExpectedPopupClose) {
+      console.warn('[Firebase Auth] signInWithPopup canceled:', code);
+    } else {
+      console.error('[Firebase Auth] signInWithPopup error:', err);
+    }
     const canAutoRedirect =
       !isInIframe() &&
       (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment');
@@ -597,6 +603,7 @@ export async function signInWithGoogle() {
     const wrapped = new Error(formatted.message);
     wrapped.code = formatted.code;
     wrapped.suggestRedirect = formatted.suggestRedirect;
+    wrapped.isUserCanceled = isExpectedPopupClose;
     throw wrapped;
   }
 }
@@ -1501,6 +1508,298 @@ export async function saveCandlesBlownState(year = 2027, blown = true) {
   }
 
   return payload;
+}
+
+/* ==========================================================================
+   حائط ذكريات أسماء (Cloud Firestore فقط — بدون Firebase Storage نهائياً)
+   ========================================================================== */
+const STORAGE_MEMORY_WALL_PREFIX = 'asmaa_memory_wall_v1_';
+const MEMORY_WALL_MAX_TEXT = 400;
+const MEMORY_WALL_MAX_VOICE_SEC = 25;
+const MEMORY_WALL_MAX_VOICE_DATA_URL_CHARS = 640000;
+
+function readLocalMemoryWall(year) {
+  try {
+    const raw = localStorage.getItem(`${STORAGE_MEMORY_WALL_PREFIX}${year}`);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalMemoryWall(year, items) {
+  try {
+    localStorage.setItem(`${STORAGE_MEMORY_WALL_PREFIX}${year}`, JSON.stringify(items));
+  } catch {
+    // ignore quota errors in local fallback
+  }
+}
+
+function normalizeMemoryDoc(id, year, d = {}) {
+  const createdAtMs =
+    typeof d.createdAt?.toMillis === 'function'
+      ? d.createdAt.toMillis()
+      : Number(d.createdAtMs || d.createdAt || Date.now());
+  return {
+    id: String(d.id || id),
+    year: Number(d.year || year),
+    authorUid: String(d.authorUid || ''),
+    authorName: String(d.authorName || 'صديق'),
+    authorRole: String(d.authorRole || 'visitor'),
+    authorColor: String(d.authorColor || '#8c6218'),
+    text: String(d.text || ''),
+    hasPhoto: Boolean(d.hasPhoto),
+    hasVoice: Boolean(d.hasVoice),
+    voiceDurationSec: Number(d.voiceDurationSec || 0),
+    photoThumb: typeof d.photoThumb === 'string' ? d.photoThumb : '',
+    createdAtMs,
+  };
+}
+
+export function subscribeMemoryWall(year = 2027, onUpdate = () => {}, onError = () => {}) {
+  const yearStr = String(year);
+  if (activeMode === 'firebase' && fb.db && fb.modules?.fsMod) {
+    const { collection, query, orderBy, limit, onSnapshot } = fb.modules.fsMod;
+    try {
+      const colRef = collection(fb.db, 'memoryWall', yearStr, 'items');
+      const q = query(colRef, orderBy('createdAt', 'desc'), limit(50));
+      const unsub = onSnapshot(
+        q,
+        (snap) => {
+          const items = snap.docs
+            .map((docSnap) => normalizeMemoryDoc(docSnap.id, year, docSnap.data()))
+            .sort((a, b) => b.createdAtMs - a.createdAtMs);
+          onUpdate(items);
+        },
+        (err) => {
+          console.warn('[MemoryWall] Firestore subscribe warning:', err?.code || err);
+          onError(err);
+        }
+      );
+      return unsub;
+    } catch (err) {
+      console.warn('[MemoryWall] Firestore subscribe init error:', err?.code || err);
+      onError(err);
+      return () => {};
+    }
+  }
+
+  // Fallback محلي فقط عند تشغيل وضع التجربة غير المتصل
+  const emitLocal = () => {
+    const items = readLocalMemoryWall(year)
+      .map((item) => normalizeMemoryDoc(item.id, year, item))
+      .sort((a, b) => b.createdAtMs - a.createdAtMs);
+    onUpdate(items);
+  };
+  emitLocal();
+  const unsubLocal = subscribeCrossTab((evt) => {
+    if (evt?.type === 'memory_wall_updated' && Number(evt.data?.year) === Number(year)) {
+      emitLocal();
+    }
+  });
+  return unsubLocal;
+}
+
+export async function addMemoryWallItem(
+  user,
+  profile,
+  year = 2027,
+  { text = '', imageFile = null, voiceBlob = null, voiceUrl = '', voiceDurationSec = 0 } = {}
+) {
+  if (!user?.uid) throw new Error('يجب تسجيل الدخول أولاً لنشر ذكرى.');
+
+  const cleanText = String(text || '').trim().slice(0, MEMORY_WALL_MAX_TEXT);
+  if (!cleanText) {
+    throw new Error('اكتب رسالة تهنئة لأسماء قبل النشر.');
+  }
+
+  let photoThumb = '';
+  let photoDataUrl = '';
+  if (imageFile) {
+    const [thumbUrl, fullUrl] = await Promise.all([
+      compressImageFile(imageFile, {
+        maxPx: 260,
+        quality: 0.56,
+        targetMaxBytes: 24 * 1024,
+      }),
+      compressImageFile(imageFile, {
+        maxPx: 720,
+        quality: 0.68,
+        targetMaxBytes: 120 * 1024,
+      }),
+    ]);
+    photoThumb = thumbUrl.length <= 44000 ? thumbUrl : '';
+    if (fullUrl.length > 218000) {
+      throw new Error('حجم الصورة بعد الضغط لا يزال كبيراً. اختر صورة أخرى أصغر.');
+    }
+    photoDataUrl = fullUrl;
+  }
+
+  let audioDataUrl = '';
+  let safeVoiceDur = 0;
+  if (voiceBlob || voiceUrl) {
+    audioDataUrl = voiceBlob ? await blobToDataUrl(voiceBlob) : String(voiceUrl);
+    if (audioDataUrl.length > MEMORY_WALL_MAX_VOICE_DATA_URL_CHARS) {
+      throw new Error('التسجيل الصوتي طويل أو حجمه أكبر من الحد المسموح لحائط الذكريات.');
+    }
+    safeVoiceDur = Math.max(0, Math.min(MEMORY_WALL_MAX_VOICE_SEC, Math.round(Number(voiceDurationSec || 0))));
+  }
+
+  const yearNum = Number(year);
+  const yearStr = String(yearNum);
+  const authorName = String(profile?.displayName || user.displayName || 'صديق').trim().slice(0, 40) || 'صديق';
+  const rawRole = String(profile?.role || user.role || 'visitor');
+  const authorRole = rawRole === 'asmaa' || rawRole === 'admin' ? rawRole : 'visitor';
+  const authorColor = String(profile?.avatarColor || '#8c6218').slice(0, 16);
+
+  if (activeMode === 'firebase' && fb.db && fb.modules?.fsMod) {
+    const { doc, collection, setDoc, serverTimestamp } = fb.modules.fsMod;
+    const itemRef = doc(collection(fb.db, 'memoryWall', yearStr, 'items'));
+    const memoryId = itemRef.id;
+
+    const metaPayload = {
+      id: memoryId,
+      year: yearNum,
+      authorUid: user.uid,
+      authorName,
+      authorRole,
+      authorColor,
+      text: cleanText,
+      hasPhoto: Boolean(photoDataUrl),
+      hasVoice: Boolean(audioDataUrl),
+      voiceDurationSec: safeVoiceDur,
+      photoThumb,
+      createdAt: serverTimestamp(),
+      createdAtMs: Date.now(),
+    };
+
+    await setDoc(itemRef, metaPayload);
+
+    const mediaWrites = [];
+    if (photoDataUrl) {
+      mediaWrites.push(
+        setDoc(doc(fb.db, 'memoryWall', yearStr, 'items', memoryId, 'media', 'photo'), {
+          authorUid: user.uid,
+          year: yearNum,
+          dataUrl: photoDataUrl,
+        })
+      );
+    }
+    if (audioDataUrl) {
+      mediaWrites.push(
+        setDoc(doc(fb.db, 'memoryWall', yearStr, 'items', memoryId, 'media', 'audio'), {
+          authorUid: user.uid,
+          year: yearNum,
+          dataUrl: audioDataUrl,
+          durationSec: safeVoiceDur,
+        })
+      );
+    }
+    if (mediaWrites.length > 0) {
+      await Promise.all(mediaWrites);
+    }
+
+    return normalizeMemoryDoc(memoryId, yearNum, metaPayload);
+  }
+
+  // Fallback محلي فقط في وضع التجربة غير المتصل
+  const memoryId = `mw_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const localItem = {
+    id: memoryId,
+    year: yearNum,
+    authorUid: user.uid,
+    authorName,
+    authorRole,
+    authorColor,
+    text: cleanText,
+    hasPhoto: Boolean(photoDataUrl),
+    hasVoice: Boolean(audioDataUrl),
+    voiceDurationSec: safeVoiceDur,
+    photoThumb,
+    photoDataUrl,
+    audioDataUrl,
+    createdAtMs: Date.now(),
+  };
+  const next = [localItem, ...readLocalMemoryWall(yearNum)].slice(0, 50);
+  writeLocalMemoryWall(yearNum, next);
+  broadcastLocalEvent('memory_wall_updated', { year: yearNum });
+  return normalizeMemoryDoc(memoryId, yearNum, localItem);
+}
+
+export async function getMemoryWallMedia(
+  year = 2027,
+  memoryId,
+  { hasPhoto = false, hasVoice = false } = {}
+) {
+  if (!memoryId || (!hasPhoto && !hasVoice)) {
+    return { photoDataUrl: '', audioDataUrl: '' };
+  }
+
+  if (activeMode === 'firebase' && fb.db && fb.modules?.fsMod) {
+    const { doc, getDoc } = fb.modules.fsMod;
+    const yearStr = String(year);
+    const out = { photoDataUrl: '', audioDataUrl: '' };
+    const tasks = [];
+
+    if (hasPhoto) {
+      tasks.push(
+        getDoc(doc(fb.db, 'memoryWall', yearStr, 'items', memoryId, 'media', 'photo'))
+          .then((snap) => {
+            if (snap.exists()) out.photoDataUrl = String(snap.data()?.dataUrl || '');
+          })
+          .catch((err) => console.warn('[MemoryWall] load photo warn:', err?.code || err))
+      );
+    }
+    if (hasVoice) {
+      tasks.push(
+        getDoc(doc(fb.db, 'memoryWall', yearStr, 'items', memoryId, 'media', 'audio'))
+          .then((snap) => {
+            if (snap.exists()) out.audioDataUrl = String(snap.data()?.dataUrl || '');
+          })
+          .catch((err) => console.warn('[MemoryWall] load audio warn:', err?.code || err))
+      );
+    }
+    await Promise.all(tasks);
+    return out;
+  }
+
+  const found = readLocalMemoryWall(year).find((item) => item.id === memoryId);
+  return {
+    photoDataUrl: String(found?.photoDataUrl || ''),
+    audioDataUrl: String(found?.audioDataUrl || ''),
+  };
+}
+
+export async function deleteMemoryWallItem(
+  year = 2027,
+  memoryId,
+  { hasPhoto = false, hasVoice = false } = {}
+) {
+  if (!memoryId) return;
+
+  if (activeMode === 'firebase' && fb.db && fb.modules?.fsMod) {
+    const { doc, deleteDoc } = fb.modules.fsMod;
+    const yearStr = String(year);
+    const cleanup = [];
+    if (hasPhoto) {
+      cleanup.push(
+        deleteDoc(doc(fb.db, 'memoryWall', yearStr, 'items', memoryId, 'media', 'photo')).catch(() => {})
+      );
+    }
+    if (hasVoice) {
+      cleanup.push(
+        deleteDoc(doc(fb.db, 'memoryWall', yearStr, 'items', memoryId, 'media', 'audio')).catch(() => {})
+      );
+    }
+    if (cleanup.length) await Promise.all(cleanup);
+    await deleteDoc(doc(fb.db, 'memoryWall', yearStr, 'items', memoryId));
+    return;
+  }
+
+  const filtered = readLocalMemoryWall(year).filter((item) => item.id !== memoryId);
+  writeLocalMemoryWall(year, filtered);
+  broadcastLocalEvent('memory_wall_updated', { year: Number(year) });
 }
 
 /**
